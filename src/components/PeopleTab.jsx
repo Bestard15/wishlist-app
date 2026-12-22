@@ -5,14 +5,14 @@ import {
 } from "../data";
 import { toast } from "../ui";
 import Avatar from "./Avatar";
-import MyId, { listMessage } from "./MyId";
+import MyId, { askMessage, listMessage, ShareButtons } from "./MyId";
 import PersonList from "./PersonList";
 import Sheet, { INPUT, LABEL, PRIMARY, SOFT } from "./Sheet";
 import Icon from "./Icon";
 
 const GROUP_EMOJIS = ["👨‍👩‍👧‍👦", "🏡", "🎄", "🎾", "🎓", "💼", "🍻", "💛"];
 
-export function CodeModal({ uid, profile, contacts, groups, initialCode = "", onDone }) {
+export function CodeModal({ uid, profile, contacts, groups, initialCode = "", ask, onDone }) {
   const [raw, setRaw] = useState(initialCode);
   const [found, setFound] = useState(null);
   const [back, setBack] = useState(true);
@@ -69,9 +69,11 @@ export function CodeModal({ uid, profile, contacts, groups, initialCode = "", on
 
   if (added)
     return (
-      <Sheet title={`Ya tienes la lista de ${found.name}`} onClose={() => onDone(found.uid)} onSubmit={showMine}>
+      <Sheet title={!ask ? `Ya tienes la lista de ${found.name}` : alreadySeesMe ? `${found.name} ya ve tu lista` : `${found.name} quiere ver tu lista`} onClose={() => onDone(found.uid)} onSubmit={showMine}>
         <p className="text-[15px] leading-relaxed text-ink/75 mb-5">
-          La encontrarás siempre en Personas. {!alreadySeesMe && `¿Quieres que ${found.name} vea también la tuya?`}
+          {ask && !alreadySeesMe
+            ? "Verá los deseos que enseñas a todos. Los que tengas solo para algunas personas, no."
+            : <>La encontrarás siempre en Personas. {!alreadySeesMe && `¿Quieres que ${found.name} vea también la tuya?`}</>}
         </p>
         <button className={PRIMARY} disabled={busy}>{alreadySeesMe ? "Ver su lista" : busy ? "Un momento..." : "Sí, que la vea"}</button>
         {!alreadySeesMe && (
@@ -202,6 +204,12 @@ function PersonSheet({ uid, profile, contact, wishes, onClose }) {
       <div className="flex flex-col gap-3 text-sm font-semibold text-ink/70">
         <p>{contact.iSee ? "Ves su lista" : "No ves su lista"}{contact.viaThem && ` por el grupo ${contact.viaThem}`}.</p>
         <p>{contact.seesMe ? "Ve la tuya" : "No ve la tuya"}{contact.viaMe && ` por el grupo ${contact.viaMe}`}.</p>
+        {contact.seesMe && !contact.iSee && (
+          <div className="bg-banana/40 rounded-bubble p-4">
+            <p className="mb-3">Pídele que te enseñe la suya. Al abrir el enlace, solo tiene que pulsar «Sí, que la vea».</p>
+            <ShareButtons code={profile.code} message={askMessage} ask />
+          </div>
+        )}
         {!contact.seesMe && contact.iSee && (
           <button className={SOFT} onClick={() => done(() => shareBack(uid, contact.uid), `${contact.name} ya ve tu lista`)}>
             Que también vea la mía
@@ -267,13 +275,17 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
                   <span className="min-w-0">
                     <span className="block font-extrabold truncate">{c.name}</span>
                     <span className="block text-xs font-semibold text-ink/55">
-                      {!c.iSee ? "Ve tu lista; tú la suya no" : `${count ?? "…"} ${count === 1 ? "deseo" : "deseos"} · ${c.seesMe ? "ve la tuya" : "no ve la tuya"}`}
+                      {!c.iSee ? "Ve tu lista" : `${count ?? "…"} ${count === 1 ? "deseo" : "deseos"} · ${c.seesMe ? "ve la tuya" : "no ve la tuya"}`}
                     </span>
                   </span>
                   {news[c.uid] > 0 && (
                     <span className="ml-auto bg-primary text-white text-xs font-extrabold rounded-full px-2.5 py-1">{news[c.uid]} {news[c.uid] === 1 ? "nuevo" : "nuevos"}</span>
                   )}
                 </button>
+                {!c.iSee && (
+                  <button onClick={() => setSheet({ person: c.uid })}
+                    className="shrink-0 bg-banana/60 hover:bg-banana/80 text-ink text-[13px] font-extrabold rounded-full px-3.5 min-h-[44px] transition-colors">Pedir la suya</button>
+                )}
                 <button aria-label={`Opciones de ${c.name}`} onClick={() => setSheet({ person: c.uid })}
                   className="w-11 h-11 shrink-0 rounded-full bg-appbg flex items-center justify-center text-ink/60"><Icon name="more" /></button>
               </div>

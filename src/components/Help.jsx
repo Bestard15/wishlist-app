@@ -74,6 +74,7 @@ export default function Help({ code, go, onIntro, onClose }) {
     ["Ver la lista de otra persona", (
       <>
         <P>Pídele su enlace y ábrelo. Si te ha dado un ID de 8 letras y números, ve a Personas y pulsa «Tengo un ID».</P>
+        <P>Si esa persona ya ve la tuya, en Personas tienes «Pedir la suya»: le llega un mensaje y solo tiene que aceptar.</P>
         {people}
       </>
     )],

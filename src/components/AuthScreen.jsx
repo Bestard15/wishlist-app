@@ -11,8 +11,8 @@ export function PinInput({ id, value, onChange, isNew, className = "" }) {
   );
 }
 
-export default function AuthScreen({ invited }) {
-  const [isNew, setIsNew] = useState(!!invited);
+export default function AuthScreen({ invited, ask }) {
+  const [isNew, setIsNew] = useState(!!invited && !ask);
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,8 @@ export default function AuthScreen({ invited }) {
         <p className="text-sm text-ink/60 mb-6">
           {invited && isNew
             ? "Te han pasado una lista o un grupo en Wishy. Crea tu usuario y lo verás al entrar."
-            : "Tu lista, las de tu gente y tus ideas para regalar."}
+            : ask ? "Alguien de tu gente quiere ver tu lista. Entra con tu usuario para contestar."
+              : "Tu lista, las de tu gente y tus ideas para regalar."}
         </p>
         <label className={LABEL} htmlFor="usuario">Usuario</label>
         <input id="usuario" required maxLength={30} autoComplete="username" autoCorrect="off" spellCheck={false}

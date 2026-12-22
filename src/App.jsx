@@ -28,9 +28,11 @@ import Toasts from "./components/Toasts";
 const invited = parseCode(location.search);
 if (invited) {
   sessionStorage.setItem("invite", invited);
+  sessionStorage.setItem("ask", /[?&]ver=1/.test(location.search) ? "1" : "");
   history.replaceState(null, "", location.pathname);
 }
 const takeInvite = () => sessionStorage.getItem("invite");
+const isAsk = () => !!takeInvite() && !!sessionStorage.getItem("ask");
 
 export default function App() {
   const [user, setUser] = useState(undefined);
@@ -42,7 +44,7 @@ export default function App() {
   return (
     <>
       <Toasts />
-      {user === undefined ? <Splash /> : user ? <Session key={user.uid} uid={user.uid} /> : <AuthScreen invited={takeInvite()} />}
+      {user === undefined ? <Splash /> : user ? <Session key={user.uid} uid={user.uid} /> : <AuthScreen invited={takeInvite()} ask={isAsk()} />}
     </>
   );
 }
@@ -231,6 +233,7 @@ function Home({ uid, profile }) {
   const TABS = [["mine", "Mi lista"], ["people", "Personas"], ["gifts", "Regalar"]];
   const closeInvite = (person) => {
     sessionStorage.removeItem("invite");
+    sessionStorage.removeItem("ask");
     setInvite(null);
     setTab("people");
     setOpen(person || null);
@@ -314,7 +317,7 @@ function Home({ uid, profile }) {
           }} />
       )}
       {invite && groupsReady && (
-        <CodeModal uid={uid} profile={profile} contacts={contacts} groups={groups} initialCode={invite} onDone={closeInvite} />
+        <CodeModal uid={uid} profile={profile} contacts={contacts} groups={groups} initialCode={invite} ask={isAsk()} onDone={closeInvite} />
       )}
     </div>
   );

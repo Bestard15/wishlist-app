@@ -50,7 +50,8 @@ export function parseCode(raw) {
   const c = (fromLink || raw).toUpperCase().replace(/[^A-Z0-9]/g, "");
   return /^[A-HJ-NP-Z2-9]{8}$/.test(c) ? c : null;
 }
-export const shareUrl = (c) => `${location.origin}/?id=${c}`;
+// Con «ask», además de enseñar mi lista pide ver la de quien lo abre
+export const shareUrl = (c, ask) => `${location.origin}/?id=${c}${ask ? "&ver=1" : ""}`;
 export async function lookupCode(code) {
   const snap = await getDoc(doc(db, "codes", code));
   return snap.exists() ? { code, ...snap.data() } : null;

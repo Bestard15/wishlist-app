@@ -440,7 +440,7 @@ test("el enlace de una persona: se crea el usuario y su lista ya está puesta", 
   await shot(aina, "pasos");
   await sheet(aina).getByRole("button", { name: "Cerrar" }).click();
   await expect(aina.getByText("Manta", { exact: true })).toBeVisible();
-  await expect(juan.getByText("Ve tu lista; tú la suya no")).toBeVisible();
+  await expect(juan.getByText("Ve tu lista", { exact: true })).toBeVisible();
   await tab(aina, "Mi lista");
   await tab(aina, "Personas");
   await expect(aina.getByRole("button", { name: /Juan.*1 deseo/ })).toBeVisible();
@@ -531,4 +531,50 @@ test("los botones no salen cortados ni con el símbolo descentrado, en ninguna p
   await tab(p, "Personas");
   await p.getByRole("button", { name: /Aina.*deseos/ }).click();
   await check("su lista");
+});
+
+test("pedir la lista a quien ya ve la mía: solo se abre si acepta, y con el usuario que ya tiene", async ({ browser }) => {
+  const juan = await person(browser, "Juan");
+  await tab(juan, "Personas");
+  const id = (await juan.getByTestId("code").innerText()).replace("-", "");
+  const aina = await person(browser, "Aina", `/?id=${id}`);
+  await sheet(aina).getByRole("button", { name: "Ahora no" }).click();
+  await sheet(aina).getByRole("button", { name: "Saltar" }).click();
+  await tab(aina, "Mi lista");
+  await aina.getByRole("button", { name: /Añadir (un )?deseo/ }).click();
+  await aina.getByLabel("¿Qué es?").fill("Almohada");
+  await aina.getByRole("button", { name: "Añadir a mi lista" }).click();
+  await expect(sheet(aina)).toHaveCount(0);
+
+  await shot(juan, "pedir-fila");
+  await juan.getByRole("button", { name: "Pedir la suya" }).click();
+  const wa = await sheet(juan).getByRole("link", { name: "Mandar por WhatsApp" }).getAttribute("href");
+  const link = decodeURIComponent(wa).match(/\/\?id=\w+&ver=1$/)[0];
+  expect(await flaws(juan)).toEqual([]);
+  await shot(juan, "pedir");
+  await sheet(juan).getByRole("button", { name: "Cerrar" }).click();
+
+  // Dice que no: sigue sin verse
+  await aina.goto(link);
+  await expect(sheet(aina)).toContainText("Juan quiere ver tu lista");
+  await shot(aina, "pedir-respuesta");
+  await sheet(aina).getByRole("button", { name: "Ahora no" }).click();
+  await expect(juan.getByRole("button", { name: "Pedir la suya" })).toBeVisible();
+
+  // Sin sesión en ese navegador: ofrece entrar, no crear otro usuario. Y dice que sí
+  const other = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
+  await other.goto(link);
+  await expect(other.getByText("Entra en Wishy")).toBeVisible();
+  await expect(other.getByText(/quiere ver tu lista/)).toBeVisible();
+  await other.getByLabel("Usuario").fill(`Aina ${run}`);
+  await other.getByLabel(/PIN/).fill("482913");
+  await other.getByRole("button", { name: "Entrar", exact: true }).click();
+  await sheet(other).getByRole("button", { name: "Sí, que la vea" }).click();
+  await juan.getByRole("button", { name: /Aina.*1 deseo/ }).click();
+  await expect(juan.getByText("Almohada", { exact: true })).toBeVisible();
+  await expect(juan.getByRole("button", { name: "Pedir la suya" })).toHaveCount(0);
+
+  // Un segundo enlace no vuelve a preguntar lo ya contestado
+  await other.goto(link);
+  await expect(sheet(other)).toContainText("Juan ya ve tu lista");
 });

@@ -11,8 +11,8 @@ export async function copy(text, msg) {
 }
 
 // Mandar mi lista o un grupo: WhatsApp abre su lista de contactos con el mensaje ya escrito
-export function ShareButtons({ code, message }) {
-  const url = shareUrl(code);
+export function ShareButtons({ code, message, ask }) {
+  const url = shareUrl(code, ask);
   const button = "flex-auto whitespace-nowrap text-sm font-extrabold rounded-bubble min-h-[48px] flex items-center justify-center px-3";
   return (
     <>
@@ -30,6 +30,7 @@ export function ShareButtons({ code, message }) {
   );
 }
 
+export const askMessage = "¿Me enseñas tu lista de deseos de Wishy? Abre el enlace y pulsa «Sí, que la vea»:";
 export const listMessage = "Esta es mi lista de deseos en Wishy. Abre el enlace, crea tu usuario y te saldrá sola:";
 
 // ID grande con sus botones; sirve para personas y para grupos
