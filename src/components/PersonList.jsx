@@ -8,6 +8,7 @@ import Avatar from "./Avatar";
 import ListControls, { matchesPrice, sortItems } from "./ListControls";
 import { SkeletonCard } from "./MyWishlist";
 import WishCard from "./WishCard";
+import Icon from "./Icon";
 
 function FriendWish({ uid, myName, owner, item, style }) {
   const res = useDocData(() => mine(owner, "reservations", item.id), [owner, item.id]);
@@ -52,7 +53,7 @@ export default function PersonList({ uid, myName, contact, items, onBack }) {
   return (
     <div className="max-w-2xl mx-auto">
       <div className="flex items-center gap-3 mb-4">
-        <button onClick={onBack} aria-label="Volver" className="w-11 h-11 rounded-full bg-white/80 font-extrabold text-ink/60">←</button>
+        <button onClick={onBack} aria-label="Volver" className="w-11 h-11 rounded-full bg-white/80 flex items-center justify-center text-ink/60"><Icon name="back" /></button>
         <Avatar name={contact.name} avatar={contact.avatar} />
         <h2 className="font-extrabold text-xl truncate">La lista de {contact.name}</h2>
       </div>
@@ -67,7 +68,7 @@ export default function PersonList({ uid, myName, contact, items, onBack }) {
           <button onClick={() => setShowInfo(!showInfo)} aria-expanded={showInfo}
             className="w-full bg-white/80 backdrop-blur rounded-bubble shadow-card px-5 min-h-[48px] font-extrabold text-sm text-ink/70 text-left flex justify-between items-center">
             <span>📏 Tallas y gustos</span>
-            <span className={`transition-transform ${showInfo ? "rotate-180" : ""}`}>▾</span>
+            <Icon name="down" size={16} className={`transition-transform ${showInfo ? "rotate-180" : ""}`} />
           </button>
           {showInfo && (
             <div className="bg-white/80 rounded-bubble shadow-card px-5 py-4 mt-2 flex flex-col gap-2 text-sm">

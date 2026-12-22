@@ -8,6 +8,7 @@ import Avatar from "./Avatar";
 import MyId, { listMessage } from "./MyId";
 import PersonList from "./PersonList";
 import Sheet, { INPUT, LABEL, PRIMARY, SOFT } from "./Sheet";
+import Icon from "./Icon";
 
 const GROUP_EMOJIS = ["👨‍👩‍👧‍👦", "🏡", "🎄", "🎾", "🎓", "💼", "🍻", "💛"];
 
@@ -173,9 +174,9 @@ function GroupSheet({ uid, group, sharedIdeas, onOpen, onClose }) {
               <button onClick={() => onOpen(m.uid)} className="bg-white text-ink/70 text-sm font-extrabold rounded-full px-4 min-h-[44px]">Ver lista</button>
             )}
             {isOwner && m.uid !== uid && (
-              <Confirm sure={`Sacar a ${m.name}`} className="w-11 h-11 rounded-full bg-white text-ink/50 font-bold"
+              <Confirm sure={`Sacar a ${m.name}`} className="w-11 h-11 rounded-full bg-white text-ink/50 flex items-center justify-center"
                 onConfirm={() => run(() => removeMember(group, m.uid, false), "Fuera del grupo. He cambiado el ID.")}>
-                <span aria-label={`Sacar a ${m.name}`}>✕</span>
+                <Icon name="close" size={16} /><span className="sr-only">Sacar a {m.name}</span>
               </Confirm>
             )}
           </div>
@@ -274,7 +275,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
                   )}
                 </button>
                 <button aria-label={`Opciones de ${c.name}`} onClick={() => setSheet({ person: c.uid })}
-                  className="w-11 h-11 shrink-0 rounded-full bg-appbg text-ink/60 font-extrabold">⋯</button>
+                  className="w-11 h-11 shrink-0 rounded-full bg-appbg flex items-center justify-center text-ink/60"><Icon name="more" /></button>
               </div>
             );
           })}

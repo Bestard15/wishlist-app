@@ -56,7 +56,8 @@ function Pill({ active, onClick, children }) {
 }
 
 // Tiras deslizables en móvil (evita que los filtros ocupen 3 filas), centradas en pantallas grandes
-const ROW = "flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:justify-center";
+// El relleno vertical deja sitio al borde y a la sombra, que la tira recortaba
+const ROW = "flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 py-2 -my-2 sm:mx-0 sm:px-0 sm:overflow-visible sm:flex-wrap sm:justify-center";
 
 export default function ListControls({ filter, onFilter, price, onPrice, sort, onSort }) {
   const sortIndex = SORTS.findIndex((s) => s.key === sort);
@@ -70,13 +71,6 @@ export default function ListControls({ filter, onFilter, price, onPrice, sort, o
             {opt.label}
           </Pill>
         ))}
-      </div>
-      <div className={ROW}>
-        {PRICES.map((opt) => (
-          <Pill key={opt.key} active={price === opt.key} onClick={() => onPrice(opt.key)}>
-            {opt.label}
-          </Pill>
-        ))}
         <button
           onClick={() => onSort(SORTS[(sortIndex + 1) % SORTS.length].key)}
           title="Cambiar orden"
@@ -84,6 +78,13 @@ export default function ListControls({ filter, onFilter, price, onPrice, sort, o
         >
           {current.label}
         </button>
+      </div>
+      <div className={ROW}>
+        {PRICES.map((opt) => (
+          <Pill key={opt.key} active={price === opt.key} onClick={() => onPrice(opt.key)}>
+            {opt.label}
+          </Pill>
+        ))}
       </div>
     </div>
   );

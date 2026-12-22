@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
+import Icon from "./Icon";
 
 export const LABEL = "block text-xs font-bold uppercase tracking-wide text-ink/55 mb-1.5";
 export const INPUT =
@@ -64,7 +65,7 @@ export default function Sheet({ title, onClose, children, onSubmit }) {
             aria-label="Cerrar"
             className="w-11 h-11 shrink-0 rounded-full bg-appbg text-ink/50 font-bold hover:bg-ink/10 transition-colors"
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
         {children}

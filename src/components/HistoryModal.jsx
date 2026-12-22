@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { run, setFulfilled } from "../data";
 import { fmtPrice } from "../ui";
+import Icon from "./Icon";
 
 export default function HistoryModal({ uid, items, onClose }) {
   const fulfilled = items
@@ -44,7 +45,7 @@ export default function HistoryModal({ uid, items, onClose }) {
             aria-label="Cerrar"
             className="w-11 h-11 rounded-full bg-appbg text-ink/50 font-bold hover:bg-ink/10 transition-colors"
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
 

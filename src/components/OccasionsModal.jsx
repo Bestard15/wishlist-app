@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { addDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { mine, run } from "../data";
 import { daysUntil, nextOccurrence } from "../ui";
+import Icon from "./Icon";
 
 const OCCASION_EMOJIS = ["🎂", "💍", "🎄", "👑", "❤️", "🎓", "🍼", "✨"];
 const QUICK_ADDS = [
@@ -68,7 +69,7 @@ export default function OccasionsModal({ uid, occasions, onClose }) {
             aria-label="Cerrar"
             className="w-11 h-11 rounded-full bg-appbg text-ink/50 font-bold hover:bg-ink/10 transition-colors"
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
 

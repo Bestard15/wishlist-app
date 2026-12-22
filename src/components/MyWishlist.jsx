@@ -7,6 +7,7 @@ import ListControls, { matchesPrice, sortItems } from "./ListControls";
 import VisibilityModal from "./VisibilityModal";
 import WishCard from "./WishCard";
 import WishModal from "./WishModal";
+import Icon from "./Icon";
 
 export function SkeletonCard() {
   return (
@@ -25,8 +26,8 @@ export function SkeletonCard() {
 export function AddButton({ label, onClick }) {
   return createPortal(
     <button onClick={onClick} aria-label={label}
-      className="fixed bottom-24 right-5 sm:bottom-10 sm:right-10 z-40 w-14 h-14 rounded-full bg-primary text-white text-3xl font-bold shadow-[0_16px_40px_rgba(255,107,107,0.4)] hover:scale-110 active:scale-90 transition-transform flex items-center justify-center leading-none animate-popIn">
-      +
+      className="fixed bottom-24 right-5 sm:bottom-10 sm:right-10 z-40 w-14 h-14 rounded-full bg-primary text-white shadow-[0_16px_40px_rgba(255,107,107,0.4)] hover:scale-110 active:scale-90 transition-transform flex items-center justify-center animate-popIn">
+      <Icon name="plus" size={26} />
     </button>,
     document.body
   );

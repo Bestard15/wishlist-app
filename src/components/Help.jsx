@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { listMessage, ShareButtons } from "./MyId";
 import Sheet, { PRIMARY, SOFT } from "./Sheet";
+import Icon from "./Icon";
 
 const P = ({ children }) => <p className="text-[15px] leading-relaxed text-ink/75 mb-3">{children}</p>;
 
@@ -123,7 +124,7 @@ export default function Help({ code, go, onIntro, onClose }) {
         {topics.map(([q, a]) => (
           <details key={q} name="ayuda" className="group bg-appbg rounded-bubble px-4">
             <summary className="flex items-center justify-between gap-3 min-h-[52px] py-2 font-extrabold cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              {q}<span aria-hidden className="text-ink/50 transition-transform group-open:rotate-180">▾</span>
+              {q}<Icon name="down" size={16} className="text-ink/50 transition-transform group-open:rotate-180" />
             </summary>
             <div className="pb-4 [&_button]:bg-white">{a}</div>
           </details>

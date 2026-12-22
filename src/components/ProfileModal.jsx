@@ -6,6 +6,7 @@ import { run, saveProfile } from "../data";
 import { toast } from "../ui";
 import Avatar from "./Avatar";
 import Sheet, { PRIMARY, SOFT } from "./Sheet";
+import Icon from "./Icon";
 
 const AVATAR_EMOJIS = ["🦊", "🐻", "🐰", "🐱", "🐶", "🦁", "🐼", "🐨", "🦄", "🐸", "🐯", "🐹"];
 
@@ -113,7 +114,7 @@ function ProfileEditor({ profile, onChange }) {
         className="mt-3 w-full bg-white hover:bg-sky/30 text-ink/70 text-sm font-bold rounded-bubble py-2.5 transition-colors flex justify-center items-center gap-1.5"
       >
         📏 Tallas y gustos
-        <span className={`transition-transform ${showInfo ? "rotate-180" : ""}`}>▾</span>
+        <Icon name="down" size={16} className={`transition-transform ${showInfo ? "rotate-180" : ""}`} />
       </button>
       {showInfo && (
         <div className="mt-3 flex flex-col gap-2.5 animate-fadeIn">

@@ -457,3 +457,33 @@ test("el enlace de una persona: se crea el usuario y su lista ya está puesta", 
   await expect(juan.getByText("Ese ID es el tuyo 😄")).toBeVisible();
   await expect(sheet(juan)).toHaveCount(0);
 });
+
+test("los botones no salen cortados ni con el símbolo descentrado", async ({ browser }) => {
+  const p = await person(browser, "Juan");
+  await addWish(p, "Manta", { price: 30 });
+  for (const [width, height] of [[390, 844], [820, 1100], [1280, 800]]) {
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(300);
+    const bad = await p.evaluate(() => {
+      const out = [];
+      for (const b of document.querySelectorAll("button")) {
+        const r = b.getBoundingClientRect();
+        if (!r.width) continue;
+        const svg = b.children.length === 1 && b.querySelector(":scope > svg");
+        if (svg) {
+          const s = svg.getBoundingClientRect();
+          const off = Math.max(Math.abs(s.x + s.width / 2 - r.x - r.width / 2), Math.abs(s.y + s.height / 2 - r.y - r.height / 2));
+          if (off > 0.6) out.push(`${b.getAttribute("aria-label")}: descentrado ${off}`);
+        }
+        for (let e = b.parentElement; e; e = e.parentElement) {
+          if (getComputedStyle(e).overflowY === "visible" || e === document.body || e === document.documentElement) continue;
+          const c = e.getBoundingClientRect();
+          if (r.top - c.top < 4 || c.bottom - r.bottom < 4) out.push(`${b.innerText}: cortado`);
+        }
+      }
+      return out;
+    });
+    expect(bad, `a ${width} px`).toEqual([]);
+    await shot(p, `botones-${width}`);
+  }
+});

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fmtPrice, hostnameOf } from "../ui";
+import Icon from "./Icon";
 
 export default function WishCard({
   item,
@@ -100,7 +101,7 @@ export default function WishCard({
             expanded ? "rotate-180" : ""
           }`}
         >
-          ▾
+          <Icon name="down" size={16} />
         </button>
       </div>
 
@@ -227,7 +228,7 @@ export default function WishCard({
               aria-label="Cancelar"
               className="w-11 h-11 shrink-0 rounded-full bg-appbg text-ink/50 font-bold text-xs"
             >
-              ✕
+              <Icon name="close" />
             </button>
           </div>
         )}
