@@ -348,19 +348,42 @@ export async function claimLegacy(uid, name, pin) {
     pin ? "Ese nombre y ese PIN no coinciden 🔐" : "Tu usuario aún no está autorizado. Pídeselo a quien te pasó la app."
   );
 }
+// A quien está autorizado sin PIN le entra la lista antigua sola, desde su propia sesión.
+// Quien manda es pinWaived en firestore.rules; esto solo evita que los demás lo intenten.
+const WAIVED = { VOTgur74U3T3CZmO8Y8lappptPA2: "p2" };
+let importing = null;
+export function autoImport(uid, name) {
+  if (!WAIVED[uid]) return Promise.resolve();
+  importing ||= (async () => {
+    const s = await legacyStatus(uid);
+    if (s.imported) return;
+    const n = s.me || WAIVED[uid];
+    if (!s.me) await setDoc(doc(db, "claims", n), { uid, name, pin: "" });
+    const count = await importLegacy(uid, n);
+    if (count) toast(`Tu lista de antes ya está aquí: ${count} ${count === 1 ? "deseo" : "deseos"} ✨`);
+  })().finally(() => { importing = null; });
+  return importing;
+}
+const wishKey = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const sameWish = (a, b) => (!!wishKey(a.title) && wishKey(a.title) === wishKey(b.title)) || (!!a.url && a.url === b.url);
 export async function importLegacy(uid, n) {
   const other = n === "p1" ? "p2" : "p1";
   const byOwner = (col) => getDocs(query(collection(db, col), where("owner", "==", n)));
   // Lo primero: con la importación hecha, el servidor ya no deja leer la lista antigua propia.
   if ((await getDoc(mine(uid, "private", "legacy"))).exists()) return 0;
-  const [couple, items, ideas, occ] = await Promise.all([
+  const [couple, items, ideas, occ, myWishes, myOccasions, mySizes, myProfile] = await Promise.all([
     getDoc(doc(db, "meta", "couple")), byOwner("items"), byOwner("ideas"),
-    getDocs(collection(db, "occasions"))
+    getDocs(collection(db, "occasions")),
+    getDocs(mine(uid, "wishes")), getDocs(mine(uid, "occasions")), getDoc(doc(db, "sizes", uid)), getDoc(doc(db, "profiles", uid))
   ]);
+  // Lo que ya haya puesto aquí manda: no se repite ni se pisa
+  const already = myWishes.docs.filter((d) => !d.data().removedAt && !d.data().fulfilledAt).map((d) => ({ id: d.id, ...d.data() }));
   const c = couple.data();
   const occasions = Object.fromEntries(
     occ.docs.map((d) => {
       const { name, emoji, date, yearly } = d.data();
+      const same = myOccasions.docs.find((o) => o.id !== d.id && wishKey(o.data().name) === wishKey(name));
+      if (same) return [d.id, { id: same.id, ...same.data(), kept: true }];
       return [d.id, { id: d.id, name, emoji, date, yearly: !!yearly }];
     })
   );
@@ -368,10 +391,15 @@ export async function importLegacy(uid, n) {
     wishPayload({ url: "", note: "", emoji: "🎁", priority: 2, category: "whim", ...d, title: (d.title || "Deseo").slice(0, 200) });
   const safe = (p) => ({ ...p, url: p.url.length > 2000 ? "" : p.url, image: p.image.length > 2000 ? "" : p.image });
   const writes = [];
+  let count = 0;
   items.docs.forEach((s) => {
     const d = s.data();
+    const wish = safe(base(d));
+    if (!d.fulfilledAt && already.some((w) => w.id !== s.id && sameWish(w, wish))) return;
+    count++;
+    const { kept, ...occasion } = occasions[d.occasionId] || {};
     writes.push([mine(uid, "wishes", s.id), {
-      ...safe(base(d)), occasion: occasions[d.occasionId] || null,
+      ...wish, occasion: occasion.id ? occasion : null,
       everyone: true, visibleTo: [], groupId: "", forUid: "", forName: "", shared: false,
       createdAt: d.createdAt || null, fulfilledAt: d.fulfilledAt || null, removedAt: null
     }]);
@@ -383,9 +411,9 @@ export async function importLegacy(uid, n) {
       ...safe(base(d)), personId: "pareja", done: !!d.done, createdAt: d.createdAt || null
     }]);
   });
-  Object.values(occasions).forEach(({ id, ...o }) => writes.push([mine(uid, "occasions", id), o]));
+  Object.values(occasions).filter((o) => !o.kept).forEach(({ id, ...o }) => writes.push([mine(uid, "occasions", id), o]));
   const info = c[`${n}Info`] || {};
-  const pick = (k) => String(info[k] || "").slice(0, 300);
+  const pick = (k) => String(mySizes.data()?.[k] || info[k] || "").slice(0, 300);
   writes.push([doc(db, "sizes", uid), Object.fromEntries(["ropa", "calzado", "anillo", "gustos", "vetado"].map((k) => [k, pick(k)]))]);
   for (let i = 0; i < writes.length; i += 200) {
     const b = writeBatch(db);
@@ -393,9 +421,9 @@ export async function importLegacy(uid, n) {
     await b.commit();
   }
   const avatar = c[`${n}Avatar`];
-  if (avatar && avatar.length < 60000) await updateDoc(doc(db, "profiles", uid), { avatar });
+  if (avatar && avatar.length < 60000 && !myProfile.data()?.avatar) await updateDoc(doc(db, "profiles", uid), { avatar });
   await setDoc(mine(uid, "private", "legacy"), { n, imported: true, reservations: false });
-  return items.size;
+  return count;
 }
 // Cuando los dos habéis entrado: os conecta y recupera lo que cada uno tenía pillado del otro.
 export async function finishLegacy(uid, name) {
@@ -410,15 +438,20 @@ export async function finishLegacy(uid, name) {
   const other = me === "p1" ? "p2" : "p1";
   const items = await getDocs(query(collection(db, "items"), where("owner", "==", other)));
   let pending = false;
+  let visible; // si ya lo había vuelto a apuntar, lo pillado pasa a ese deseo
   for (const s of items.docs.filter((d) => d.data().reserved && !d.data().fulfilledAt)) {
-    const w = await getDoc(mine(partner, "wishes", s.id)).catch(() => null);
+    let w = await getDoc(mine(partner, "wishes", s.id)).catch(() => null);
+    if (!w?.exists()) {
+      visible ||= (await getDocs(query(mine(partner, "wishes"), where("everyone", "==", true)))).docs;
+      w = visible.find((v) => sameWish(v.data(), { title: s.data().title, url: normalizeUrl(s.data().url || "") }));
+    }
     if (!w?.exists()) {
       pending = true; // la otra persona aún no ha terminado de importar
       continue;
     }
-    const taken = await getDoc(mine(partner, "reservations", s.id));
+    const taken = await getDoc(mine(partner, "reservations", w.id));
     if (taken.exists()) continue;
-    await reserve(uid, name, partner, { id: s.id, ...w.data() }, false, s.data().reservedNote || "");
+    await reserve(uid, name, partner, { id: w.id, ...w.data() }, false, s.data().reservedNote || "");
   }
   if (!pending) await updateDoc(state.ref, { reservations: true });
 }

@@ -345,12 +345,16 @@ describe("importar la versión antigua", () => {
     await no(getDocs(collection(db("extra"), "items")));
   });
   it("sin PIN solo entra el usuario autorizado, y solo a su lista", async () => {
-    const ok = readFileSync("firestore.rules", "utf8").match(/n == 'p1' && me\(\) == '(\w+)'/)[1];
+    const [ok, ok2] = ["p1", "p2"].map((n) =>
+      readFileSync("firestore.rules", "utf8").match(new RegExp(`n == '${n}' && me\\(\\) == '(\\w+)'`))[1]);
     await no(claim("extra", "p1", { name: "Juan", pin: "" }));
     await no(claim(ok, "p2", { name: "Reyes", pin: "" }));
     await si(claim(ok, "p1", { name: "jubestard", pin: "" }));
     await no(claim("juan", "p1", { name: "Juan", pin: PIN }));
     await no(getDocs(query(collection(db(ok), "ideas"), where("owner", "==", "p2"))));
+    await no(claim("extra", "p2", { name: "Reyes", pin: "" }));
+    await si(claim(ok2, "p2", { name: "Reyes", pin: "" }));
+    await no(getDocs(query(collection(db(ok2), "ideas"), where("owner", "==", "p1"))));
   });
   it("en la lista antigua tampoco se ve qué me tenían pillado, una vez importada", async () => {
     await admin(async (d) => {

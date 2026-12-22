@@ -4,7 +4,7 @@ import { collection, doc, query, setDoc, where } from "firebase/firestore";
 import { clearNewName, takeNewName } from "./account";
 import { auth, db } from "./firebase";
 import {
-  createProfile, declineAsk, finishLegacy, legacyStatus, linkGroupMembers, linkPerson, mine, parseCode,
+  autoImport, createProfile, declineAsk, finishLegacy, legacyStatus, linkGroupMembers, linkPerson, mine, parseCode,
   purgeRemoved, run, saveIdea, shareBack, syncMyName
 } from "./data";
 import { recipientsOf, shareTargets } from "./audience";
@@ -179,8 +179,11 @@ function Home({ uid, profile }) {
   }, [groups, profile.name, profile.avatar]);
 
   useEffect(() => {
-    legacyStatus(uid).then(setLegacy).catch(console.error);
-    finishLegacy(uid, profile.name).catch(console.error);
+    (async () => {
+      await autoImport(uid, profile.name).catch(console.error);
+      setLegacy(await legacyStatus(uid));
+      await finishLegacy(uid, profile.name);
+    })().catch(console.error);
   }, [uid]);
   useEffect(() => {
     if (wishes) purgeRemoved(uid, wishes).catch(console.error);

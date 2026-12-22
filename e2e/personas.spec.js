@@ -65,46 +65,104 @@ async function addWish(p, title, { price, only, forWho, shared } = {}) {
 const card = (p, title) => p.locator("div.rounded-blob").filter({ has: p.getByText(title, { exact: true }) });
 const shot = (p, n) => SHOTS && p.waitForTimeout(600).then(() => p.screenshot({ path: `${SHOTS}/${n}.png` }));
 
-test("importar la lista de pareja, conectarse y conservar lo pillado", async ({ browser }) => {
-  await Promise.all([forget("claims/p1"), forget("claims/p2")]);
-  await put("meta/couple", { p1: "Juan", p2: "Reyes", p1Pin: pinHash("p1", "1234"), p2Pin: pinHash("p2", "1234"), p1Avatar: "🐼" });
-  const when = new Date("2026-11-01");
-  await put("items/manta", { owner: "p1", title: "Manta", price: 121, reserved: true, reservedNote: "en el armario", createdAt: when, occasionId: "nav" });
-  await put("items/gafas", { owner: "p1", title: "Gafas", price: 90, reserved: false, createdAt: when });
-  await put("items/bolso", { owner: "p2", title: "Bolso", price: 60, reserved: false, createdAt: when });
-  await put("ideas/i1", { owner: "p1", title: "Pendientes", createdAt: when, done: false });
-  await put("occasions/nav", { name: "Navidad", emoji: "🎄", date: "2026-12-25", yearly: true });
+// Comparten la lista antigua: van seguidas
+test.describe.serial("lista antigua", () => {
+  test("importar la lista de pareja, conectarse y conservar lo pillado", async ({ browser }) => {
+    await Promise.all(["claims/p1", "claims/p2", "items/gorro"].map(forget));
+    await put("meta/couple", { p1: "Juan", p2: "Reyes", p1Pin: pinHash("p1", "1234"), p2Pin: pinHash("p2", "1234"), p1Avatar: "🐼" });
+    const when = new Date("2026-11-01");
+    await put("items/manta", { owner: "p1", title: "Manta", price: 121, reserved: true, reservedNote: "en el armario", createdAt: when, occasionId: "nav" });
+    await put("items/gafas", { owner: "p1", title: "Gafas", price: 90, reserved: false, createdAt: when });
+    await put("items/bolso", { owner: "p2", title: "Bolso", price: 60, reserved: false, createdAt: when });
+    await put("ideas/i1", { owner: "p1", title: "Pendientes", createdAt: when, done: false });
+    await put("occasions/nav", { name: "Navidad", emoji: "🎄", date: "2026-12-25", yearly: true });
 
-  const bring = async (p, pin) => {
-    await p.getByRole("button", { name: /Traer mi lista de la/ }).click();
-    await p.getByLabel(/Tu PIN/).fill(pin);
-    await p.getByRole("button", { name: "Traer mi lista", exact: true }).click();
-  };
-  const juan = await person(browser, "Juan");
-  await bring(juan, "9999");
-  await expect(juan.getByText(/no coinciden/)).toBeVisible();
-  await juan.getByRole("button", { name: "No me acuerdo del PIN" }).click();
-  await expect(juan.getByText(/aún no está autorizado/)).toBeVisible();
-  await juan.getByLabel(/Tu PIN/).fill("1234");
-  await juan.getByRole("button", { name: "Traer mi lista", exact: true }).click();
-  await expect(juan.getByTestId("count")).toContainText("2 deseos");
-  await expect(juan.getByText(/armario|Pillado/)).toHaveCount(0);
+    const bring = async (p, pin) => {
+      await p.getByRole("button", { name: /Traer mi lista de la/ }).click();
+      await p.getByLabel(/Tu PIN/).fill(pin);
+      await p.getByRole("button", { name: "Traer mi lista", exact: true }).click();
+    };
+    const juan = await person(browser, "Juan");
+    await bring(juan, "9999");
+    await expect(juan.getByText(/no coinciden/)).toBeVisible();
+    await juan.getByRole("button", { name: "No me acuerdo del PIN" }).click();
+    await expect(juan.getByText(/aún no está autorizado/)).toBeVisible();
+    await juan.getByLabel(/Tu PIN/).fill("1234");
+    await juan.getByRole("button", { name: "Traer mi lista", exact: true }).click();
+    await expect(juan.getByTestId("count")).toContainText("2 deseos");
+    await expect(juan.getByText(/armario|Pillado/)).toHaveCount(0);
 
-  const reyes = await person(browser, "Reyes");
-  await bring(reyes, "1234");
-  await expect(reyes.getByTestId("count")).toContainText("1 deseo");
-  await tab(reyes, "Regalar");
-  await expect(reyes.getByTestId("gift")).toContainText("Manta");
-  await expect(reyes.getByLabel("Nota privada")).toHaveValue("en el armario");
-  await tab(reyes, "Personas");
-  await reyes.getByRole("button", { name: /Juan.*deseos/ }).click();
-  await expect(card(reyes, "Manta")).toContainText("Se lo regalas tú");
+    const reyes = await person(browser, "Reyes");
+    await bring(reyes, "1234");
+    await expect(reyes.getByTestId("count")).toContainText("1 deseo");
+    await tab(reyes, "Regalar");
+    await expect(reyes.getByTestId("gift")).toContainText("Manta");
+    await expect(reyes.getByLabel("Nota privada")).toHaveValue("en el armario");
+    await tab(reyes, "Personas");
+    await reyes.getByRole("button", { name: /Juan.*deseos/ }).click();
+    await expect(card(reyes, "Manta")).toContainText("Se lo regalas tú");
 
-  await juan.reload();
-  await tab(juan, "Regalar");
-  await expect(juan.getByRole("region")).toHaveCount(1);
-  await expect(juan.getByRole("region", { name: "Reyes" })).toContainText("Pendientes");
-  expect(errors).toEqual([]);
+    await juan.reload();
+    await tab(juan, "Regalar");
+    await expect(juan.getByRole("region")).toHaveCount(1);
+    await expect(juan.getByRole("region", { name: "Reyes" })).toContainText("Pendientes");
+    expect(errors).toEqual([]);
+  });
+
+  test("a quien está autorizado le entra la lista antigua sola, sin repetir lo que ya puso", async ({ browser }) => {
+    const uid = "VOTgur74U3T3CZmO8Y8lappptPA2"; // el autorizado en firestore.rules; aquí, una cuenta de prueba
+    const api = (path, body) => fetch(`http://127.0.0.1:9098/identitytoolkit.googleapis.com/v1/projects/demo-wishlist/accounts${path}`, {
+      method: "POST", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+    await api(":delete", { localId: uid });
+    const old = await (await fetch(`${FS}/v1/${DOCS}/users/${uid}/wishes`, { headers: { Authorization: "Bearer owner" } })).json();
+    await Promise.all([...["claims/p1", "items/manta", "items/gafas"].map(forget), forget(`profiles/${uid}`), forget(`sizes/${uid}`),
+      ...["legacy", "ui"].map((d) => forget(`users/${uid}/private/${d}`)),
+      ...(old.documents || []).map((d) => forget(d.name.split("/documents/")[1]))]);
+    expect((await api("", { localId: uid, email: `reyes${run}@wishlist-duo.firebaseapp.com`, password: "482913" })).ok).toBeTruthy();
+    await put("claims/p2", { uid: "nadie", name: "", pin: "" }); // aún sin autorizar
+    await put("meta/couple", { p1: "Juan", p2: "Reyes", p1Pin: pinHash("p1", "1234"), p2Pin: pinHash("p2", "1234") });
+    const when = new Date("2026-11-01");
+    await put("items/bolso", { owner: "p2", title: "Bolso", price: 60, reserved: true, reservedNote: "en el trastero", createdAt: when });
+    await put("items/gorro", { owner: "p2", title: "Gorro", price: 20, reserved: true, reservedNote: "en el coche", createdAt: when });
+
+    const juan = await person(browser, "Juan");
+    await juan.getByRole("button", { name: /Traer mi lista de la/ }).click();
+    await juan.getByLabel(/Tu PIN/).fill("1234");
+    await juan.getByRole("button", { name: "Traer mi lista", exact: true }).click();
+    await expect(sheet(juan)).toHaveCount(0);
+
+    const reyes = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
+    reyes.on("pageerror", (e) => errors.push(`Reyes: ${e.message}`));
+    if (process.env.VER) reyes.on("console", (m) => m.type() === "error" && console.log("Reyes CONSOLA:", m.text().slice(0, 300)));
+    await reyes.goto("/");
+    await reyes.getByLabel("Usuario").fill(`Reyes ${run}`);
+    await reyes.getByLabel(/PIN/).fill("482913");
+    await reyes.getByRole("button", { name: "Entrar", exact: true }).click();
+    await reyes.getByLabel("Nombre").fill("Reyes");
+    await reyes.getByRole("button", { name: "Empezar" }).click();
+    await sheet(reyes).getByRole("button", { name: "Saltar" }).click();
+    await addWish(reyes, "bólso", { price: 75 });
+
+    // Se autoriza y vuelve a abrir la app: no tiene que tocar nada
+    await forget("claims/p2");
+    await reyes.reload();
+    await expect(reyes.getByText(/Tu lista de antes ya está aquí: 1 deseo/)).toBeVisible();
+    await expect(reyes.getByTestId("count")).toContainText("2 deseos");
+    await expect(reyes.getByText("Gorro", { exact: true })).toBeVisible();
+    await expect(card(reyes, "bólso")).toContainText("75");
+    await expect(reyes.getByText(/trastero|coche|Pillado/)).toHaveCount(0);
+    await shot(reyes, "lista-sola");
+    await reyes.reload();
+    await expect(reyes.getByTestId("count")).toContainText("2 deseos");
+
+    // Juan recupera lo que tenía pillado, también lo que ella volvió a apuntar
+    await juan.reload();
+    await tab(juan, "Regalar");
+    await expect(juan.getByTestId("gift")).toHaveCount(2);
+    await expect(juan.getByTestId("gift").filter({ hasText: "bólso" }).getByLabel("Nota privada")).toHaveValue("en el trastero");
+    expect(errors).toEqual([]);
+  });
 });
 
 test("IDs, grupo familiar, público de cada deseo y reservas", async ({ browser }) => {

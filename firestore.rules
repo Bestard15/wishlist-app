@@ -232,7 +232,8 @@ service cloud.firestore {
     // Demuestras quién eras con tu nombre y tu PIN; lo comprueba el servidor y solo vale una vez.
     // Quien no recuerde el PIN: se autoriza aquí a su usuario, después de confirmar quién es.
     function pinWaived(n) {
-      return n == 'p1' && me() == 'CjMhay1ng2hniqnsxyEOb1k8Ll62';
+      return (n == 'p1' && me() == 'CjMhay1ng2hniqnsxyEOb1k8Ll62')
+        || (n == 'p2' && me() == 'VOTgur74U3T3CZmO8Y8lappptPA2');
     }
     match /claims/{n} {
       allow get: if signed() && (resource == null || fromCouple(me()));
