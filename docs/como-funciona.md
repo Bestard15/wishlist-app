@@ -3,6 +3,7 @@
 ## Quién ve qué
 - Cada persona entra con usuario y PIN de 6 cifras, y tiene un ID de 8 caracteres. Con el ID se ve su lista general.
 - Cada deseo es para todos, para personas concretas, para un grupo o solo para su dueño.
+- Al abrir el enlace de una persona, su lista se añade sola. Enseñarle la propia, o entrar en un grupo, se pregunta siempre.
 - «Ideal si es de…» recomienda quién debería regalarlo sin ocultárselo a los demás.
 - En un grupo todos ven la lista general de todos. Al salir se pierde el acceso en el acto.
 - Quitar a alguien cambia el ID, para que no vuelva a entrar con el antiguo.

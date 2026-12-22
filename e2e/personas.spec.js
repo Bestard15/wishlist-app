@@ -17,7 +17,8 @@ const put = async (path, data) => {
 };
 
 // Cada prueba usa cuentas nuevas, así que pueden ir a la vez
-const run = Math.random().toString(36).slice(2, 8);
+let run;
+test.beforeEach(() => { run = Math.random().toString(36).slice(2, 8).padEnd(6, "x"); });
 const forget = (path) => fetch(`${FS}/v1/${DOCS}/${path}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
 
 const errors = [];
@@ -420,4 +421,39 @@ test("introducción, ayuda y sesión que se queda en el dispositivo sin mezclar 
   await sheet(p).getByRole("button", { name: "Saltar" }).click();
   await expect(p.getByText("Tu lista está vacía")).toBeVisible();
   await expect(p.getByText(/Bici|Marta/)).toHaveCount(0);
+});
+
+test("el enlace de una persona: se crea el usuario y su lista ya está puesta", async ({ browser }) => {
+  const juan = await person(browser, "Juan");
+  await addWish(juan, "Manta");
+  await tab(juan, "Personas");
+  const id = (await juan.getByTestId("code").innerText()).replace("-", "");
+  await expect(juan.getByRole("link", { name: "Mandar por WhatsApp" })).toHaveAttribute("href", new RegExp(`wa\\.me.*${id}`));
+
+  // Aina cierra la ventana sin tocar nada más: la lista de Juan se queda, y Juan no ve la suya
+  const aina = await person(browser, "Aina", `/?id=${id}`);
+  await expect(sheet(aina)).toContainText("Ya tienes la lista de Juan");
+  await shot(aina, "enlace");
+  await aina.reload();
+  await sheet(aina).getByRole("button", { name: "Ahora no" }).click();
+  await sheet(aina).getByRole("button", { name: "Siguiente" }).click();
+  await shot(aina, "pasos");
+  await sheet(aina).getByRole("button", { name: "Cerrar" }).click();
+  await expect(aina.getByText("Manta", { exact: true })).toBeVisible();
+  await expect(juan.getByText("Ve tu lista; tú la suya no")).toBeVisible();
+  await tab(aina, "Mi lista");
+  await tab(aina, "Personas");
+  await expect(aina.getByRole("button", { name: /Juan.*1 deseo/ })).toBeVisible();
+
+  // Mamá sí la enseña: Juan ve la suya
+  const mama = await person(browser, "Mamá", `/?id=${id}`);
+  await sheet(mama).getByRole("button", { name: "Sí, que la vea" }).click();
+  await sheet(mama).getByRole("button", { name: "Saltar" }).click();
+  await expect(mama.getByText("Manta", { exact: true })).toBeVisible();
+  await expect(juan.getByRole("button", { name: /Mamá.*0 deseos/ })).toBeVisible();
+
+  // Su propio enlace no deja una ventana abierta
+  await juan.goto(`/?id=${id}`);
+  await expect(juan.getByText("Ese ID es el tuyo 😄")).toBeVisible();
+  await expect(sheet(juan)).toHaveCount(0);
 });

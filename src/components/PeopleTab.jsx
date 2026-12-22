@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   createGroup, deleteGroup, follow, joinGroup, lookupCode, parseCode, removeMember, removeViewer,
   rotateCode, run, shareBack, unfollow
@@ -16,10 +16,14 @@ export function CodeModal({ uid, profile, contacts, groups, initialCode = "", on
   const [found, setFound] = useState(null);
   const [back, setBack] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
+  const started = useRef(false);
 
-  // Con un enlace no hay que buscar nada: se abre ya con el nombre
+  // Con el enlace de una persona su lista se añade sola. En un grupo se pregunta: enseña mi lista a todos.
   useEffect(() => {
-    if (initialCode) search();
+    if (!initialCode || started.current) return;
+    started.current = true;
+    search();
   }, []);
   async function search(e) {
     e?.preventDefault();
@@ -29,9 +33,15 @@ export function CodeModal({ uid, profile, contacts, groups, initialCode = "", on
     const ok = await run(async () => {
       const f = await lookupCode(code);
       if (!f) toast("No encuentro ese ID. Puede que lo hayan cambiado 🔍");
-      else if (f.uid === uid) toast("Ese ID es el tuyo 😄");
-      else if (f.type === "group" && groups.some((g) => g.id === f.gid)) toast("Ya estás en ese grupo");
-      else setFound(f);
+      else if (f.uid === uid) { toast("Ese ID es el tuyo 😄"); if (initialCode) onDone(); }
+      else if (f.type === "group" && groups.some((g) => g.id === f.gid)) { toast("Ya estás en ese grupo"); if (initialCode) onDone(); }
+      else {
+        setFound(f);
+        if (initialCode && f.type !== "group") {
+          await follow(uid, f, false);
+          setAdded(true);
+        }
+      }
     });
     setBusy(false);
     return ok;
@@ -45,12 +55,31 @@ export function CodeModal({ uid, profile, contacts, groups, initialCode = "", on
       isGroup ? `Ya estás en ${found.name}` : `Ya ves la lista de ${found.name}`
     );
     setBusy(false);
-    if (ok) onDone();
+    if (ok) onDone(found.uid);
+  }
+  async function showMine(e) {
+    e.preventDefault();
+    setBusy(true);
+    const ok = alreadySeesMe || (await run(() => shareBack(uid, found.uid), `${found.name} ya ve tu lista`));
+    setBusy(false);
+    if (ok) onDone(found.uid);
   }
   const alreadySeesMe = found?.uid && contacts[found.uid]?.seesMe && !contacts[found.uid]?.viaMe;
 
+  if (added)
+    return (
+      <Sheet title={`Ya tienes la lista de ${found.name}`} onClose={() => onDone(found.uid)} onSubmit={showMine}>
+        <p className="text-[15px] leading-relaxed text-ink/75 mb-5">
+          La encontrarás siempre en Personas. {!alreadySeesMe && `¿Quieres que ${found.name} vea también la tuya?`}
+        </p>
+        <button className={PRIMARY} disabled={busy}>{alreadySeesMe ? "Ver su lista" : busy ? "Un momento..." : "Sí, que la vea"}</button>
+        {!alreadySeesMe && (
+          <button type="button" className="mt-2 w-full text-sm font-bold text-ink/60 min-h-[44px]" onClick={() => onDone(found.uid)}>Ahora no</button>
+        )}
+      </Sheet>
+    );
   return (
-    <Sheet title={found ? "¿Es quien buscas?" : "Añadir con un ID"} onClose={onDone} onSubmit={found ? accept : search}>
+    <Sheet title={found ? "¿Es quien buscas?" : "Añadir con un ID"} onClose={() => onDone()} onSubmit={found ? accept : search}>
       {!found ? (
         <>
           <label className={LABEL} htmlFor="codigo">ID de una persona o de un grupo</label>
@@ -129,7 +158,7 @@ function GroupSheet({ uid, group, sharedIdeas, onOpen, onClose }) {
   const isOwner = group.owner === uid;
   return (
     <Sheet title={`${group.emoji} ${group.name}`} onClose={onClose}>
-      <MyId code={group.code} label="ID del grupo" message={`Únete a «${group.name}» en Wishy:`}
+      <MyId code={group.code} label="ID del grupo" message={`Únete a «${group.name}» en Wishy. Abre el enlace y crea tu usuario:`}
         help="Quien tenga este enlace puede entrar. Pásalo solo a quien deba estar." />
       <p className="text-sm font-semibold text-ink/65 mt-4">
         Cada uno ve las listas de los demás, pero nadie sabe qué le van a regalar. Para apuntar una idea para alguien
@@ -209,7 +238,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
       <section className="bg-white/80 backdrop-blur rounded-blob shadow-card p-5">
         <MyId code={profile.code} label="Tu ID" message={listMessage}
-          help="Quien abra tu enlace o ponga tu ID verá tu lista." />
+          help="Quien abra tu enlace crea su usuario y tu lista le sale sola. También puede poner tu ID." />
         <div className="flex gap-2 mt-3">
           <button className={`${SOFT} flex-1`} onClick={() => setSheet({ code: true })}>Tengo un ID</button>
           <Confirm sure="Sí, cambiarlo" onConfirm={() => run(() => rotateCode(uid, profile), "ID nuevo. El anterior ya no sirve.")}>

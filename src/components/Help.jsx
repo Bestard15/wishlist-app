@@ -4,6 +4,21 @@ import Sheet, { PRIMARY, SOFT } from "./Sheet";
 
 const P = ({ children }) => <p className="text-[15px] leading-relaxed text-ink/75 mb-3">{children}</p>;
 
+const SendSteps = () => (
+  <ol className="flex flex-col gap-2.5 mb-4 text-[15px] leading-snug text-ink/75">
+    {[
+      "Pulsa «Mandar por WhatsApp» y elige a quién.",
+      "Esa persona abre el enlace y crea su usuario con un PIN.",
+      "Tu lista le sale sola en Personas. Si quiere, te enseña la suya."
+    ].map((t, i) => (
+      <li key={t} className="flex gap-3 items-start">
+        <span aria-hidden className="shrink-0 w-6 h-6 rounded-full bg-secondary/25 text-xs font-extrabold flex items-center justify-center">{i + 1}</span>
+        {t}
+      </li>
+    ))}
+  </ol>
+);
+
 // Se enseña una vez, al estrenar la cuenta
 export function Intro({ code, onDone }) {
   const [step, setStep] = useState(0);
@@ -13,7 +28,7 @@ export function Intro({ code, onDone }) {
     )],
     ["Manda tu lista", "💌", (
       <>
-        <P>Quien abra tu enlace verá tu lista. Puedes mandarlo ahora o más tarde, desde Personas.</P>
+        <SendSteps />
         <ShareButtons code={code} message={listMessage} />
       </>
     )],
@@ -51,7 +66,7 @@ export default function Help({ code, go, onIntro, onClose }) {
   const topics = [
     ["Mandar mi lista a alguien", (
       <>
-        <P>Mándale tu enlace. Al abrirlo crea su usuario y ya la ve. Lo tienes siempre en Personas.</P>
+        <SendSteps />
         <ShareButtons code={code} message={listMessage} />
       </>
     )],

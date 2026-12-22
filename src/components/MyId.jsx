@@ -30,7 +30,7 @@ export function ShareButtons({ code, message }) {
   );
 }
 
-export const listMessage = "Esta es mi lista de deseos en Wishy. Ábrela aquí:";
+export const listMessage = "Esta es mi lista de deseos en Wishy. Abre el enlace, crea tu usuario y te saldrá sola:";
 
 // ID grande con sus botones; sirve para personas y para grupos
 export default function MyId({ code, label, help, message }) {

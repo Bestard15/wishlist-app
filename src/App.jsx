@@ -229,10 +229,11 @@ function Home({ uid, profile }) {
   const pill =
     "inline-flex items-center bg-white/70 hover:bg-white text-ink/70 text-xs font-extrabold rounded-full px-4 min-h-[40px] shadow-sm border border-white transition-colors";
   const TABS = [["mine", "Mi lista"], ["people", "Personas"], ["gifts", "Regalar"]];
-  const closeInvite = () => {
+  const closeInvite = (person) => {
     sessionStorage.removeItem("invite");
     setInvite(null);
     setTab("people");
+    setOpen(person || null);
   };
 
   return (
