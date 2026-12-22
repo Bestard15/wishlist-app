@@ -6,6 +6,7 @@ rules_version = '2';
 //  users/{uid}/{ideas,people,gifts,groups,occasions}  solo de {uid}
 //  groups/{g}/ideas          ideas para regalar compartidas; quien la recibe NO puede leerla
 //  links/{dueño_visor}       permiso para ver la lista general de alguien
+//  requests/{dueño_visor}    petición para ver la lista de alguien
 //  codes/{código}            ID de una persona o de un grupo
 //  items, ideas, occasions, meta  versión antigua de pareja: solo lectura, para importar
 service cloud.firestore {
@@ -85,6 +86,17 @@ service cloud.firestore {
       allow read: if signed() && (resource.data.owner == me() || resource.data.viewer == me());
       allow create, update: if signed() && linkOk(id, data());
       allow delete: if signed() && (resource.data.owner == me() || resource.data.viewer == me());
+    }
+
+    // ---- Pedir ver una lista: solo a quien ya ve la mía. No abre nada; decide el dueño ----
+    match /requests/{id} {
+      allow read: if signed() && (resource.data.owner == me() || resource.data.viewer == me());
+      allow create: if signed() && data().keys().hasOnly(['owner', 'viewer', 'createdAt'])
+        && data().viewer == me() && data().owner is string && data().owner != me()
+        && id == data().owner + '_' + me()
+        && data().createdAt == request.time
+        && linked(me(), data().owner);
+      allow delete: if signed() && (resource == null || resource.data.owner == me() || resource.data.viewer == me());
     }
 
     // ---- Perfiles ----

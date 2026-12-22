@@ -546,20 +546,29 @@ test("pedir la lista a quien ya ve la mía: solo se abre si acepta, y con el usu
   await aina.getByRole("button", { name: "Añadir a mi lista" }).click();
   await expect(sheet(aina)).toHaveCount(0);
 
-  await shot(juan, "pedir-fila");
+  // Dentro de la app, sin mandar nada: le sale al momento y dice que no
   await juan.getByRole("button", { name: "Pedir la suya" }).click();
+  const asked = aina.getByRole("region", { name: "Petición de Juan" });
+  await expect(asked).toContainText("Juan quiere ver tu lista");
+  expect(await flaws(aina)).toEqual([]);
+  await shot(aina, "peticion");
+  await asked.getByRole("button", { name: "Ahora no" }).click();
+  await expect(asked).toHaveCount(0);
+
+  // Otra vez, ahora avisando con el enlace. Retirarla la quita
+  await juan.getByRole("button", { name: "Pedir la suya" }).click();
+  await expect(asked).toBeVisible();
+  await shot(juan, "pedida-fila");
+  await juan.getByRole("button", { name: "Ya pedida" }).click();
+  await sheet(juan).getByRole("button", { name: "Retirar la petición" }).click();
+  await expect(asked).toHaveCount(0);
+  await juan.getByRole("button", { name: "Pedir la suya" }).click();
+  await juan.getByRole("button", { name: "Ya pedida" }).click();
   const wa = await sheet(juan).getByRole("link", { name: "Mandar por WhatsApp" }).getAttribute("href");
   const link = decodeURIComponent(wa).match(/\/\?id=\w+&ver=1$/)[0];
   expect(await flaws(juan)).toEqual([]);
-  await shot(juan, "pedir");
+  await shot(juan, "pedida");
   await sheet(juan).getByRole("button", { name: "Cerrar" }).click();
-
-  // Dice que no: sigue sin verse
-  await aina.goto(link);
-  await expect(sheet(aina)).toContainText("Juan quiere ver tu lista");
-  await shot(aina, "pedir-respuesta");
-  await sheet(aina).getByRole("button", { name: "Ahora no" }).click();
-  await expect(juan.getByRole("button", { name: "Pedir la suya" })).toBeVisible();
 
   // Sin sesión en ese navegador: ofrece entrar, no crear otro usuario. Y dice que sí
   const other = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
@@ -573,8 +582,23 @@ test("pedir la lista a quien ya ve la mía: solo se abre si acepta, y con el usu
   await juan.getByRole("button", { name: /Aina.*1 deseo/ }).click();
   await expect(juan.getByText("Almohada", { exact: true })).toBeVisible();
   await expect(juan.getByRole("button", { name: "Pedir la suya" })).toHaveCount(0);
+  await expect(asked).toHaveCount(0);
 
   // Un segundo enlace no vuelve a preguntar lo ya contestado
   await other.goto(link);
   await expect(sheet(other)).toContainText("Juan ya ve tu lista");
+});
+
+test("pedir la lista dentro de la app y aceptar", async ({ browser }) => {
+  const juan = await person(browser, "Juan");
+  await tab(juan, "Personas");
+  const id = (await juan.getByTestId("code").innerText()).replace("-", "");
+  const aina = await person(browser, "Aina", `/?id=${id}`);
+  await sheet(aina).getByRole("button", { name: "Ahora no" }).click();
+  await sheet(aina).getByRole("button", { name: "Saltar" }).click();
+  await juan.getByRole("button", { name: "Pedir la suya" }).click();
+  await aina.reload(); // la petición espera aunque no tenga la app abierta
+  await aina.getByRole("region", { name: "Petición de Juan" }).getByRole("button", { name: "Sí, que la vea" }).click();
+  await expect(juan.getByRole("button", { name: /Aina.*0 deseos/ })).toBeVisible();
+  await expect(aina.getByRole("region", { name: "Petición de Juan" })).toHaveCount(0);
 });

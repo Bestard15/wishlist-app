@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  createGroup, deleteGroup, follow, joinGroup, lookupCode, parseCode, removeMember, removeViewer,
-  rotateCode, run, shareBack, unfollow
+  askList, cancelAsk, createGroup, deleteGroup, follow, joinGroup, lookupCode, parseCode,
+  removeMember, removeViewer, rotateCode, run, shareBack, unfollow
 } from "../data";
 import { toast } from "../ui";
 import Avatar from "./Avatar";
@@ -197,7 +197,7 @@ function GroupSheet({ uid, group, sharedIdeas, onOpen, onClose }) {
   );
 }
 
-function PersonSheet({ uid, profile, contact, wishes, onClose }) {
+function PersonSheet({ uid, profile, contact, asked, wishes, onClose }) {
   const done = async (work, msg) => (await run(work, msg)) && onClose();
   return (
     <Sheet title={contact.name} onClose={onClose}>
@@ -206,8 +206,17 @@ function PersonSheet({ uid, profile, contact, wishes, onClose }) {
         <p>{contact.seesMe ? "Ve la tuya" : "No ve la tuya"}{contact.viaMe && ` por el grupo ${contact.viaMe}`}.</p>
         {contact.seesMe && !contact.iSee && (
           <div className="bg-banana/40 rounded-bubble p-4">
-            <p className="mb-3">Pídele que te enseñe la suya. Al abrir el enlace, solo tiene que pulsar «Sí, que la vea».</p>
-            <ShareButtons code={profile.code} message={askMessage} ask />
+            <p className="mb-3">
+              {asked ? "Se la has pedido: le saldrá al abrir Wishy. Si quieres, avísale también con un mensaje." : "Pídele que te enseñe la suya. Le saldrá al abrir Wishy, sin mandarle nada."}
+            </p>
+            {asked
+              ? <ShareButtons code={profile.code} message={askMessage} ask />
+              : <button className="w-full bg-primary text-white text-sm font-extrabold rounded-bubble min-h-[48px]"
+                  onClick={() => run(() => askList(uid, contact.uid), `Petición enviada a ${contact.name}`)}>Pedir su lista</button>}
+            {asked && (
+              <button className="w-full mt-2 text-sm font-bold text-ink/60 min-h-[44px]"
+                onClick={() => done(() => cancelAsk(uid, contact.uid), "Petición retirada")}>Retirar la petición</button>
+            )}
           </div>
         )}
         {!contact.seesMe && contact.iSee && (
@@ -232,7 +241,7 @@ function PersonSheet({ uid, profile, contact, wishes, onClose }) {
   );
 }
 
-export default function PeopleTab({ uid, profile, contacts, groups, friendWishes, news, onSeen, myWishes, sharedIdeas, open, setOpen }) {
+export default function PeopleTab({ uid, profile, contacts, asked, groups, friendWishes, news, onSeen, myWishes, sharedIdeas, open, setOpen }) {
   const [sheet, setSheet] = useState(null); // code | newGroup | {group} | {person}
   const people = Object.values(contacts).sort((a, b) => a.name.localeCompare(b.name, "es"));
   const contact = open && contacts[open];
@@ -283,8 +292,11 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
                   )}
                 </button>
                 {!c.iSee && (
-                  <button onClick={() => setSheet({ person: c.uid })}
-                    className="shrink-0 bg-banana/60 hover:bg-banana/80 text-ink text-[13px] font-extrabold rounded-full px-3.5 min-h-[44px] transition-colors">Pedir la suya</button>
+                  <button
+                    onClick={() => asked.includes(c.uid) ? setSheet({ person: c.uid }) : run(() => askList(uid, c.uid), `Pedida: a ${c.name} le saldrá al abrir Wishy`)}
+                    className={`shrink-0 text-ink text-[13px] font-extrabold rounded-full px-3.5 min-h-[44px] transition-colors ${asked.includes(c.uid) ? "bg-secondary/15" : "bg-banana/60 hover:bg-banana/80"}`}>
+                    {asked.includes(c.uid) ? "Ya pedida" : "Pedir la suya"}
+                  </button>
                 )}
                 <button aria-label={`Opciones de ${c.name}`} onClick={() => setSheet({ person: c.uid })}
                   className="w-11 h-11 shrink-0 rounded-full bg-appbg flex items-center justify-center text-ink/60"><Icon name="more" /></button>
@@ -321,7 +333,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
       {sheet?.code && <CodeModal uid={uid} profile={profile} contacts={contacts} groups={groups} onDone={() => setSheet(null)} />}
       {sheet?.newGroup && <NewGroup uid={uid} profile={profile} onDone={(id) => setSheet(id ? { group: id } : null)} />}
       {group && <GroupSheet uid={uid} group={group} sharedIdeas={sharedIdeas} onOpen={goTo} onClose={() => setSheet(null)} />}
-      {person && <PersonSheet uid={uid} profile={profile} contact={person} wishes={myWishes} onClose={() => setSheet(null)} />}
+      {person && <PersonSheet uid={uid} profile={profile} contact={person} asked={asked.includes(person.uid)} wishes={myWishes} onClose={() => setSheet(null)} />}
     </div>
   );
 }

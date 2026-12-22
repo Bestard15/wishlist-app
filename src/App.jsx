@@ -4,7 +4,8 @@ import { collection, doc, query, setDoc, where } from "firebase/firestore";
 import { clearNewName, takeNewName } from "./account";
 import { auth, db } from "./firebase";
 import {
-  createProfile, finishLegacy, legacyStatus, linkGroupMembers, linkPerson, mine, parseCode, purgeRemoved, run, saveIdea, syncMyName
+  createProfile, declineAsk, finishLegacy, legacyStatus, linkGroupMembers, linkPerson, mine, parseCode,
+  purgeRemoved, run, saveIdea, shareBack, syncMyName
 } from "./data";
 import { recipientsOf, shareTargets } from "./audience";
 import { useConfirmedList, useDocData, useFriendWishes, useGroupIdeas, useGroups, useList, useProfiles } from "./hooks";
@@ -110,6 +111,9 @@ function Home({ uid, profile }) {
   const links = collection(db, "links");
   const viewers = useConfirmedList(() => query(links, where("owner", "==", uid)), [uid]);
   const following = useConfirmedList(() => query(links, where("viewer", "==", uid)), [uid]);
+  const requests = collection(db, "requests");
+  const askedOfMe = useList(() => query(requests, where("owner", "==", uid)), [uid]);
+  const askedByMe = useList(() => query(requests, where("viewer", "==", uid)), [uid]);
   const { list: groups, ready: groupsReady } = useGroups(uid);
   const wishes = useList(() => mine(uid, "wishes"), [uid]);
   const occasions = useList(() => mine(uid, "occasions"), [uid]) || [];
@@ -280,6 +284,20 @@ function Home({ uid, profile }) {
         </div>
       </nav>
 
+      {(askedOfMe || []).map((r) => contacts[r.viewer]).filter((c) => c && !c.seesMe).map((c) => (
+        <section key={c.uid} aria-label={`Petición de ${c.name}`}
+          className="mx-4 sm:mx-auto max-w-2xl mb-4 bg-white/90 rounded-blob shadow-card p-5 animate-popIn">
+          <p className="font-extrabold">{c.name} quiere ver tu lista</p>
+          <p className="text-sm font-semibold text-ink/60 mt-1 mb-4">Verá los deseos que enseñas a todos. Los que tengas solo para algunas personas, no.</p>
+          <div className="flex gap-2">
+            <button onClick={() => run(() => shareBack(uid, c.uid), `${c.name} ya ve tu lista`)}
+              className="flex-1 bg-primary text-white text-sm font-extrabold rounded-bubble min-h-[48px]">Sí, que la vea</button>
+            <button onClick={() => run(() => declineAsk(uid, c.uid))}
+              className="flex-1 bg-appbg text-ink/70 text-sm font-extrabold rounded-bubble min-h-[48px]">Ahora no</button>
+          </div>
+        </section>
+      ))}
+
       <main key={tab} className="px-4 animate-fadeSlide">
         {tab === "mine" && (
           <MyWishlist uid={uid} items={wishes} occasions={occasions} contacts={contacts} groups={groups}
@@ -287,7 +305,7 @@ function Home({ uid, profile }) {
             onImport={canImport ? () => setSheet("migrate") : null} />
         )}
         {tab === "people" && (
-          <PeopleTab uid={uid} profile={profile} contacts={contacts} groups={groups} friendWishes={friendWishes}
+          <PeopleTab uid={uid} profile={profile} contacts={contacts} asked={(askedByMe || []).map((r) => r.owner)} groups={groups} friendWishes={friendWishes}
             news={news} onSeen={markSeen} myWishes={wishes} sharedIdeas={sharedIdeas} open={open} setOpen={(id) => { if (open) markSeen(open); setOpen(id); }} />
         )}
         {tab === "gifts" && (

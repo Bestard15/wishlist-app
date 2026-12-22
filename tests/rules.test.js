@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment
 } from "@firebase/rules-unit-testing";
 import {
-  collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch
+  collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch
 } from "firebase/firestore";
 
 let env;
@@ -205,6 +205,27 @@ describe("IDs, permisos y grupos", () => {
   it("corresponder: abro mi lista a quien ya veo, no a cualquiera", async () => {
     await si(setDoc(doc(db("reyes"), "links/reyes_juan"), link("reyes", "juan")));
     await no(setDoc(doc(db("extra"), "links/extra_juan"), link("extra", "juan")));
+  });
+  it("pedir una lista: solo a quien ve la mía, no abre nada y nadie más se entera", async () => {
+    const ask = (from, to, o = {}) =>
+      setDoc(doc(db(from), "requests", `${to}_${from}`), { owner: to, viewer: from, createdAt: serverTimestamp(), ...o });
+    await no(ask("extra", "juan")); // Juan no ve la suya: no puede molestarle
+    await no(ask("reyes", "juan"));
+    await no(ask("juan", "reyes", { nota: "x" }));
+    await no(setDoc(doc(db("ana"), "requests", "reyes_juan"), { owner: "reyes", viewer: "juan", createdAt: serverTimestamp() }));
+    await si(ask("juan", "reyes"));
+    await no(getDocs(query(collection(db("juan"), "users/reyes/wishes"), where("everyone", "==", true))));
+    await no(setDoc(doc(db("juan"), "links/reyes_juan"), { owner: "reyes", viewer: "juan", via: "", code: "" }));
+    await no(getDoc(doc(db("ana"), "requests/reyes_juan")));
+    await no(getDocs(collection(db("ana"), "requests")));
+    await no(deleteDoc(doc(db("ana"), "requests/reyes_juan")));
+    await si(getDocs(query(collection(db("reyes"), "requests"), where("owner", "==", "reyes"))));
+    const d = db("reyes");
+    const b = writeBatch(d);
+    b.set(doc(d, "links/reyes_juan"), { owner: "reyes", viewer: "juan", via: "", code: "" });
+    b.delete(doc(d, "requests/reyes_juan"));
+    await si(b.commit());
+    await si(getDocs(query(collection(db("juan"), "users/reyes/wishes"), where("everyone", "==", true))));
   });
   it("crear un grupo, entrar con su código y verse las listas", async () => {
     const d = db("reyes");

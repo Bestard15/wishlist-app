@@ -92,7 +92,17 @@ export async function follow(uid, found, shareBack) {
   if (shareBack) b.set(linkRef(uid, found.uid), linkData(uid, found.uid));
   await b.commit();
 }
-export const shareBack = (uid, other) => setDoc(linkRef(uid, other), linkData(uid, other));
+const requestRef = (owner, viewer) => doc(db, "requests", `${owner}_${viewer}`);
+// Enseñar mi lista responde también a su petición, si la había
+export async function shareBack(uid, other) {
+  const b = writeBatch(db);
+  b.set(linkRef(uid, other), linkData(uid, other));
+  b.delete(requestRef(uid, other));
+  await b.commit();
+}
+export const askList = (uid, other) => setDoc(requestRef(other, uid), { owner: other, viewer: uid, createdAt: serverTimestamp() });
+export const cancelAsk = (uid, other) => deleteDoc(requestRef(other, uid));
+export const declineAsk = (uid, other) => deleteDoc(requestRef(uid, other));
 export const unfollow = (uid, other) => deleteDoc(linkRef(other, uid));
 // Quitar a alguien cambia también el ID: si no, volvería a entrar con el que ya tiene.
 export async function removeViewer(uid, profile, other, wishes) {
