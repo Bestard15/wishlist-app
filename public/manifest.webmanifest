@@ -1,12 +1,24 @@
 {
-  "name": "Wishlist de Pareja",
-  "short_name": "Wishlist 💕",
-  "description": "Vuestra lista de deseos compartida: pide, cotillea y reserva regalos sin arruinar la sorpresa.",
+  "name": "Wishlist",
+  "short_name": "Wishlist",
+  "description": "Tu lista de deseos, las de tu gente y tus ideas para regalar.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F7F9FC",
   "theme_color": "#F7F9FC",
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",

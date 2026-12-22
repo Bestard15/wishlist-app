@@ -6,22 +6,28 @@ export default function WishCard({
   mode,
   onEdit,
   onDelete,
-  onToggleReserved,
   onToggleDone,
   onFulfill,
-  onSaveReservedNote,
-  occasionsById,
+  audience,
+  me,
+  reservation,
+  onReserve,
+  onJoin,
+  onRelease,
   style
 }) {
   const [confirming, setConfirming] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
-  const [editingNote, setEditingNote] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [noteDraft, setNoteDraft] = useState(item.reservedNote || "");
-  const reserved = mode === "partner" && item.reserved;
+  const people = reservation?.people || {};
+  const names = Object.entries(people).map(([id, name]) => (id === me ? "tú" : name));
+  const reserved = mode === "partner" && names.length > 0;
+  const iGive = !!people[me];
   const done = mode === "idea" && item.done;
   const muted = reserved || done;
-  const occasion = item.occasionId && occasionsById ? occasionsById[item.occasionId] : null;
+  const occasion = item.occasion;
+  const forMe = mode === "partner" && item.forUid && item.forUid === me;
+  const badge = "text-xs font-extrabold rounded-full px-2.5 py-1";
   const showImage = item.image && !imgFailed;
 
   return (
@@ -37,7 +43,7 @@ export default function WishCard({
     >
       {reserved && (
         <span className="absolute -top-2.5 right-4 bg-secondary text-white text-xs font-extrabold px-3 py-1 rounded-full shadow-soft -rotate-2">
-          ✓ Reservado
+          ✓ {reservation.shared ? "Entre varios" : "Pillado"}
         </span>
       )}
       {done && (
@@ -119,8 +125,15 @@ export default function WishCard({
         </p>
       )}
 
-      {(item.price != null || item.url || item.category || occasion) && (
+      {(item.price != null || item.url || item.category || occasion || audience || item.forUid || item.shared) && (
         <div className="flex flex-wrap items-center gap-2 mt-3">
+          {audience && <span className={`${badge} bg-appbg text-ink/70`}>{audience}</span>}
+          {item.forUid && (
+            <span className={`${badge} bg-primary/15 text-ink`}>
+              {forMe ? "💘 Ideal para que se lo regales tú" : `💘 Ideal si es de ${item.forName}`}
+            </span>
+          )}
+          {item.shared && <span className={`${badge} bg-secondary/25 text-ink`}>👥 Entre varios</span>}
           {occasion && (
             <span className="bg-banana/50 text-ink text-xs font-extrabold rounded-full px-2.5 py-1">
               {occasion.emoji} {occasion.name}
@@ -154,43 +167,8 @@ export default function WishCard({
         </div>
       )}
 
-      {reserved && !editingNote && (
-        <button
-          onClick={() => {
-            setNoteDraft(item.reservedNote || "");
-            setEditingNote(true);
-          }}
-          className="mt-3 max-w-full truncate text-xs font-bold text-ink/60 bg-white/70 hover:bg-white rounded-full px-3 py-1.5 transition-colors"
-        >
-          🗒️ {item.reservedNote ? item.reservedNote : "Nota privada..."}
-        </button>
-      )}
-      {reserved && editingNote && (
-        <div className="mt-3 flex gap-2">
-          <input
-            autoFocus
-            className="flex-1 min-w-0 rounded-bubble bg-white border-2 border-transparent px-3 py-2 text-base focus:outline-none focus:border-secondary transition-colors"
-            placeholder="Comprado, escondido en..."
-            value={noteDraft}
-            maxLength={120}
-            onChange={(e) => setNoteDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                onSaveReservedNote(noteDraft.trim());
-                setEditingNote(false);
-              }
-            }}
-          />
-          <button
-            onClick={() => {
-              onSaveReservedNote(noteDraft.trim());
-              setEditingNote(false);
-            }}
-            className="shrink-0 bg-secondary text-white text-xs font-extrabold rounded-full px-3.5 py-2"
-          >
-            OK
-          </button>
-        </div>
+      {reserved && (
+        <p className="mt-3 text-sm font-bold text-ink/70">{names.length === 1 && iGive ? "Se lo regalas tú" : `Se lo ${names.length === 1 ? "regala" : iGive ? "regaláis" : "regalan"}: ${names.join(", ")}`}</p>
       )}
 
       {/* Acciones en su propia fila: así el texto dispone de todo el ancho */}
@@ -254,17 +232,32 @@ export default function WishCard({
           </div>
         )}
 
-        {mode === "partner" && (
-          <button
-            onClick={(e) => onToggleReserved(e)}
-            className={`w-full rounded-bubble px-4 min-h-[44px] font-extrabold text-sm shadow-soft active:translate-y-1 active:shadow-none transition-all ${
-              item.reserved
-                ? "bg-white/80 text-ink/50"
-                : "bg-secondary text-white hover:brightness-105"
-            }`}
-          >
-            {item.reserved ? "Soltar reserva" : "¡Lo pillo! 🎁"}
+        {mode === "partner" && !reserved && (
+          <>
+            <button onClick={(e) => onReserve(e, false)}
+              className="flex-1 bg-secondary text-white rounded-bubble px-3 min-h-[44px] font-extrabold text-sm shadow-soft active:translate-y-1 active:shadow-none transition-all">
+              ¡Lo pillo!
+            </button>
+            <button onClick={(e) => onReserve(e, true)}
+              className="flex-1 bg-appbg hover:bg-sky/40 text-ink/70 rounded-bubble px-3 min-h-[44px] font-extrabold text-sm transition-colors">
+              👥 Entre varios
+            </button>
+          </>
+        )}
+        {mode === "partner" && reserved && iGive && (
+          <button onClick={onRelease}
+            className="w-full bg-white/80 text-ink/60 rounded-bubble px-4 min-h-[44px] font-extrabold text-sm">
+            {names.length > 1 ? "Ya no participo" : "Soltar reserva"}
           </button>
+        )}
+        {mode === "partner" && reserved && !iGive && reservation.shared && (
+          <button onClick={onJoin}
+            className="w-full bg-secondary text-white rounded-bubble px-4 min-h-[44px] font-extrabold text-sm shadow-soft">
+            Me apunto
+          </button>
+        )}
+        {mode === "partner" && reserved && !iGive && !reservation.shared && (
+          <p className="text-sm font-semibold text-ink/60">Ya tiene quien se lo regale.</p>
         )}
       </div>
     </div>

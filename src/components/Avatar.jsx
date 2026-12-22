@@ -1,6 +1,4 @@
-const FALLBACK_BG = { p1: "bg-primary", p2: "bg-secondary" };
-
-export default function Avatar({ personId, name, avatar, size = "md", className = "" }) {
+export default function Avatar({ name, avatar, size = "md", className = "" }) {
   const sizes = {
     sm: "w-8 h-8 text-sm",
     md: "w-11 h-11 text-lg",
@@ -15,7 +13,7 @@ export default function Avatar({ personId, name, avatar, size = "md", className 
     return <span className={`${base} bg-white/80 border-2 border-white shadow-sm`}>{avatar}</span>;
   }
   return (
-    <span className={`${base} ${FALLBACK_BG[personId] || "bg-ink/40"} text-white font-extrabold`}>
+    <span className={`${base} bg-secondary text-white font-extrabold`}>
       {(name || "?").trim().charAt(0).toUpperCase()}
     </span>
   );

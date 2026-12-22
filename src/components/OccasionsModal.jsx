@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { addDoc, collection, deleteDoc, doc, serverTimestamp } from "firebase/firestore";
-import { db } from "../firebase";
-import { daysUntil, nextOccurrence, toast } from "../ui";
+import { addDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
+import { mine, run } from "../data";
+import { daysUntil, nextOccurrence } from "../ui";
 
-const OCCASIONS = collection(db, "occasions");
 const OCCASION_EMOJIS = ["🎂", "💍", "🎄", "👑", "❤️", "🎓", "🍼", "✨"];
 const QUICK_ADDS = [
   { name: "Navidad", emoji: "🎄", date: "2026-12-25", yearly: true },
   { name: "Reyes Magos", emoji: "👑", date: "2026-01-06", yearly: true }
 ];
 
-export default function OccasionsModal({ occasions, onClose }) {
+export default function OccasionsModal({ uid, occasions, onClose }) {
   const [form, setForm] = useState({ name: "", emoji: "🎂", date: "", yearly: true });
   const [saving, setSaving] = useState(false);
 
@@ -25,8 +24,10 @@ export default function OccasionsModal({ occasions, onClose }) {
 
   async function addOccasion(data) {
     setSaving(true);
-    await addDoc(OCCASIONS, { ...data, createdAt: serverTimestamp() });
-    toast(`${data.emoji} ${data.name} añadida`);
+    await run(
+      () => addDoc(mine(uid, "occasions"), { ...data, createdAt: serverTimestamp() }),
+      `${data.emoji} ${data.name} añadida`
+    );
     setSaving(false);
   }
 
@@ -52,7 +53,7 @@ export default function OccasionsModal({ occasions, onClose }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-sm animate-fadeIn font-rounded text-ink"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -60,7 +61,7 @@ export default function OccasionsModal({ occasions, onClose }) {
       <div className="w-full sm:max-w-md bg-white rounded-t-blob sm:rounded-blob shadow-float p-6 sm:p-8 animate-slideUp sm:animate-popIn max-h-[92dvh] overflow-y-auto">
         <div aria-hidden className="sm:hidden mx-auto -mt-1 mb-4 h-1.5 w-12 rounded-full bg-ink/15" />
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-extrabold text-xl text-ink">Vuestras ocasiones 🎂</h2>
+          <h2 className="font-extrabold text-xl text-ink">Ocasiones 🎂</h2>
           <button
             type="button"
             onClick={onClose}
@@ -73,8 +74,8 @@ export default function OccasionsModal({ occasions, onClose }) {
 
         {rows.length === 0 && (
           <p className="text-ink/60 text-sm mb-4">
-            Añadid cumpleaños, aniversario y fiestas — los deseos se podrán etiquetar
-            para cada ocasión y la app os avisará de lo que se acerca.
+            Apunta cumpleaños, aniversarios y fiestas. Podrás decir para cuál es cada
+            deseo y verás cuánto falta para la siguiente.
           </p>
         )}
 
@@ -97,10 +98,7 @@ export default function OccasionsModal({ occasions, onClose }) {
                 </p>
               </div>
               <button
-                onClick={async () => {
-                  await deleteDoc(doc(db, "occasions", o.id));
-                  toast("Ocasión eliminada 🗑️");
-                }}
+                onClick={() => run(() => deleteDoc(mine(uid, "occasions", o.id)), "Ocasión eliminada 🗑️")}
                 aria-label={`Eliminar ${o.name}`}
                 className="w-11 h-11 rounded-full bg-white hover:bg-peach/50 transition-colors"
               >

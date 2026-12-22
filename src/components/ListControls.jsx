@@ -6,9 +6,11 @@ const CATEGORIES = [
 
 const PRICES = [
   { key: "any", label: "€ Todos" },
-  { key: "low", label: "< 25 €" },
-  { key: "mid", label: "25–100 €" },
-  { key: "high", label: "> 100 €" }
+  { key: "25", label: "Hasta 25 €" },
+  { key: "50", label: "Hasta 50 €" },
+  { key: "100", label: "Hasta 100 €" },
+  { key: "high", label: "Más de 100 €" },
+  { key: "shared", label: "👥 Entre varios" }
 ];
 
 const SORTS = [
@@ -20,10 +22,9 @@ const SORTS = [
 
 export function matchesPrice(item, range) {
   if (range === "any") return true;
+  if (range === "shared") return !!item.shared;
   if (item.price == null) return false;
-  if (range === "low") return item.price < 25;
-  if (range === "mid") return item.price >= 25 && item.price <= 100;
-  return item.price > 100;
+  return range === "high" ? item.price > 100 : item.price <= Number(range);
 }
 
 export function sortItems(list, sort) {

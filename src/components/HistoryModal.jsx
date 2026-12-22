@@ -1,26 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
-import { db } from "../firebase";
-import { fmtPrice, toast } from "../ui";
-import Avatar from "./Avatar";
+import { run, setFulfilled } from "../data";
+import { fmtPrice } from "../ui";
 
-const ITEMS = collection(db, "items");
-
-export default function HistoryModal({ couple, onClose }) {
-  const [fulfilled, setFulfilled] = useState(null);
-
-  useEffect(() => {
-    return onSnapshot(ITEMS, (snap) => {
-      const list = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((i) => i.fulfilledAt);
-      list.sort(
-        (a, b) => (b.fulfilledAt?.toMillis?.() ?? 0) - (a.fulfilledAt?.toMillis?.() ?? 0)
-      );
-      setFulfilled(list);
-    });
-  }, []);
+export default function HistoryModal({ uid, items, onClose }) {
+  const fulfilled = items
+    && items
+      .filter((i) => i.fulfilledAt && !i.removedAt)
+      .sort((a, b) => (b.fulfilledAt?.toMillis?.() ?? 0) - (a.fulfilledAt?.toMillis?.() ?? 0));
 
   useEffect(() => {
     function onKey(e) {
@@ -42,7 +29,7 @@ export default function HistoryModal({ couple, onClose }) {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-sm animate-fadeIn font-rounded text-ink"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -82,7 +69,7 @@ export default function HistoryModal({ couple, onClose }) {
                 {total > 0 && <> · ~{fmtPrice(total)} €</>}
               </p>
               <p className="text-xs text-ink/60 font-semibold">
-                invertidos en hacer feliz al otro 💘
+                que ya son tuyos
               </p>
             </div>
             <div className="flex flex-col gap-2">
@@ -105,26 +92,15 @@ export default function HistoryModal({ couple, onClose }) {
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-ink truncate">{item.title}</p>
                       <p className="text-xs text-ink/55 font-semibold flex items-center gap-1 flex-wrap">
-                        <Avatar
-                          personId={item.owner}
-                          name={couple[item.owner]}
-                          avatar={couple[`${item.owner}Avatar`]}
-                          size="sm"
-                          className="!w-4 !h-4 !text-[9px]"
-                        />
-                        {couple[item.owner]}
                         {item.fulfilledAt?.toDate && (
-                          <> · {item.fulfilledAt.toDate().toLocaleDateString("es-ES")}</>
+                          <>{item.fulfilledAt.toDate().toLocaleDateString("es-ES")}</>
                         )}
                         {days != null && days > 0 && <> · {days} días soñándolo</>}
                         {item.price != null && <> · {fmtPrice(item.price)} €</>}
                       </p>
                     </div>
                     <button
-                      onClick={async () => {
-                        await updateDoc(doc(db, "items", item.id), { fulfilledAt: null });
-                        toast("De vuelta a la lista ↩️");
-                      }}
+                      onClick={() => run(() => setFulfilled(uid, item.id, false), "De vuelta a la lista ↩️")}
                       title="Devolver a la lista"
                       aria-label="Devolver a la lista"
                       className="w-11 h-11 rounded-full bg-white hover:bg-sky/50 transition-colors shrink-0"

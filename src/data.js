@@ -1,0 +1,357 @@
+// Todo lo que escribe en la base de datos pasa por aquí.
+import {
+  addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query,
+  serverTimestamp, setDoc, updateDoc, where, writeBatch
+} from "firebase/firestore";
+import { db } from "./firebase";
+import { hashPin, normalizeUrl, toast } from "./ui";
+
+export const mine = (uid, col, id) => (id ? doc(db, "users", uid, col, id) : collection(db, "users", uid, col));
+const linkRef = (owner, viewer) => doc(db, "links", `${owner}_${viewer}`);
+const linkData = (owner, viewer, extra) => ({
+  owner, viewer, via: "", code: "", createdAt: serverTimestamp(), ...extra
+});
+
+// Ejecuta un guardado y avisa si falla, en vez de quedarse en «Guardando…».
+// Sin conexión, Firestore lo deja en cola y lo envía al volver: se da por hecho para no duplicarlo.
+export async function run(work, okMessage) {
+  let timer;
+  try {
+    await Promise.race([
+      work(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), 8000);
+      })
+    ]);
+    if (okMessage) toast(okMessage);
+    return true;
+  } catch (e) {
+    if (e.message === "timeout") {
+      toast("Sin conexión: se guardará al volver si no cierras la app 📡");
+      return true;
+    }
+    console.error(e);
+    toast(e.friendly || "No se ha podido guardar. Prueba otra vez 😕");
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+const friendly = (msg) => Object.assign(new Error(msg), { friendly: msg });
+
+// ---------- IDs ----------
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin I, O, 0 ni 1: se confunden al dictarlos
+export function newCode() {
+  return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => ALPHABET[b % 32]).join("");
+}
+export const fmtCode = (c) => (c ? `${c.slice(0, 4)}-${c.slice(4)}` : "");
+export function parseCode(raw) {
+  const fromLink = raw.match(/[?&]id=([\w-]+)/)?.[1];
+  const c = (fromLink || raw).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return /^[A-HJ-NP-Z2-9]{8}$/.test(c) ? c : null;
+}
+export const shareUrl = (c) => `${location.origin}/?id=${c}`;
+export async function lookupCode(code) {
+  const snap = await getDoc(doc(db, "codes", code));
+  return snap.exists() ? { code, ...snap.data() } : null;
+}
+
+// ---------- Perfil ----------
+export async function createProfile(uid, name) {
+  const code = newCode();
+  const b = writeBatch(db);
+  b.set(doc(db, "codes", code), { type: "user", uid, name });
+  b.set(doc(db, "profiles", uid), { name, avatar: "", code, updatedAt: serverTimestamp() });
+  await b.commit();
+}
+export async function saveProfile(uid, profile, { name, avatar, sizes }, groups) {
+  const b = writeBatch(db);
+  b.set(doc(db, "profiles", uid), { name, avatar, code: profile.code, updatedAt: serverTimestamp() });
+  b.set(doc(db, "codes", profile.code), { type: "user", uid, name });
+  b.set(doc(db, "sizes", uid), sizes);
+  groups.forEach((g) => b.update(doc(db, "groups", g.id, "members", uid), { name, avatar }));
+  await b.commit();
+}
+function rotateInto(b, uid, profile) {
+  const code = newCode();
+  b.delete(doc(db, "codes", profile.code));
+  b.set(doc(db, "codes", code), { type: "user", uid, name: profile.name });
+  b.update(doc(db, "profiles", uid), { code });
+}
+export async function rotateCode(uid, profile) {
+  const b = writeBatch(db);
+  rotateInto(b, uid, profile);
+  await b.commit();
+}
+
+// ---------- Personas ----------
+export async function follow(uid, found, shareBack) {
+  const b = writeBatch(db);
+  b.set(linkRef(found.uid, uid), linkData(found.uid, uid, { code: found.code }));
+  if (shareBack) b.set(linkRef(uid, found.uid), linkData(uid, found.uid));
+  await b.commit();
+}
+export const shareBack = (uid, other) => setDoc(linkRef(uid, other), linkData(uid, other));
+export const unfollow = (uid, other) => deleteDoc(linkRef(other, uid));
+// Quitar a alguien cambia también el ID: si no, volvería a entrar con el que ya tiene.
+export async function removeViewer(uid, profile, other, wishes) {
+  const b = writeBatch(db);
+  b.delete(linkRef(uid, other));
+  rotateInto(b, uid, profile);
+  wishes
+    .filter((w) => w.visibleTo?.includes(other) || w.forUid === other)
+    .forEach((w) =>
+      b.update(mine(uid, "wishes", w.id), {
+        visibleTo: (w.visibleTo || []).filter((v) => v !== other),
+        ...(w.forUid === other ? { forUid: "", forName: "" } : {})
+      })
+    );
+  await b.commit();
+}
+
+// ---------- Grupos ----------
+const memberData = (profile, code) => ({
+  name: profile.name, avatar: profile.avatar || "", code, joinedAt: serverTimestamp()
+});
+export async function createGroup(uid, profile, name, emoji) {
+  const ref = doc(collection(db, "groups"));
+  const code = newCode();
+  const b = writeBatch(db);
+  b.set(ref, { name, emoji, owner: uid, code, createdAt: serverTimestamp() });
+  b.set(doc(db, "groups", ref.id, "members", uid), memberData(profile, code));
+  b.set(doc(db, "codes", code), { type: "group", gid: ref.id, name, emoji });
+  b.set(mine(uid, "groups", ref.id), { joinedAt: serverTimestamp() });
+  await b.commit();
+  return ref.id;
+}
+export async function joinGroup(uid, profile, found) {
+  const b = writeBatch(db);
+  b.set(doc(db, "groups", found.gid, "members", uid), memberData(profile, found.code));
+  b.set(mine(uid, "groups", found.gid), { joinedAt: serverTimestamp() });
+  await b.commit();
+}
+export async function removeMember(group, uid, isMe) {
+  const b = writeBatch(db);
+  b.delete(doc(db, "groups", group.id, "members", uid));
+  if (isMe) b.delete(mine(uid, "groups", group.id));
+  else {
+    const code = newCode();
+    b.delete(doc(db, "codes", group.code));
+    b.set(doc(db, "codes", code), { type: "group", gid: group.id, name: group.name, emoji: group.emoji });
+    b.update(doc(db, "groups", group.id), { code });
+  }
+  await b.commit();
+}
+export async function deleteGroup(uid, group) {
+  // El código va primero: mientras exista el grupo se puede comprobar de quién es.
+  await deleteDoc(doc(db, "codes", group.code));
+  const b = writeBatch(db);
+  group.members.forEach((m) => b.delete(doc(db, "groups", group.id, "members", m.uid)));
+  b.delete(mine(uid, "groups", group.id));
+  await b.commit();
+  await deleteDoc(doc(db, "groups", group.id));
+}
+// Los miembros de un grupo se ven la lista general entre sí.
+export async function linkGroupMembers(uid, pairs) {
+  await Promise.all(
+    pairs.map(([owner, viewer, via]) => setDoc(linkRef(owner, viewer), linkData(owner, viewer, { via })))
+  );
+}
+
+// ---------- Deseos ----------
+export function wishPayload(f) {
+  return {
+    title: f.title.trim(),
+    url: normalizeUrl(f.url),
+    note: f.note.trim(),
+    price: f.price === "" || f.price == null ? null : Number(f.price),
+    emoji: f.emoji,
+    priority: f.priority,
+    category: f.category,
+    image: /^https?:\/\//.test(f.image || "") ? f.image : ""
+  };
+}
+export function saveWish(uid, id, f) {
+  const data = {
+    ...wishPayload(f),
+    occasion: f.occasion || null,
+    everyone: f.everyone,
+    visibleTo: f.everyone ? [] : f.visibleTo,
+    groupId: f.everyone ? "" : f.groupId,
+    forUid: f.forUid || "",
+    forName: f.forName || "",
+    shared: !!f.shared
+  };
+  return id
+    ? updateDoc(mine(uid, "wishes", id), data)
+    : addDoc(mine(uid, "wishes"), { ...data, createdAt: serverTimestamp(), fulfilledAt: null, removedAt: null });
+}
+export const setAudience = (uid, id, a) =>
+  updateDoc(mine(uid, "wishes", id), { everyone: false, visibleTo: [], groupId: "", ...a });
+export const setFulfilled = (uid, id, yes) =>
+  updateDoc(mine(uid, "wishes", id), { fulfilledAt: yes ? serverTimestamp() : null });
+// Se marca como quitado (no se borra) para poder avisar a quien ya lo hubiera pillado,
+// sin que el dueño se entere de que alguien lo tenía. A los 30 días se borra del todo.
+export const setRemoved = (uid, id, yes) =>
+  updateDoc(mine(uid, "wishes", id), { removedAt: yes ? serverTimestamp() : null });
+export function purgeRemoved(uid, wishes) {
+  const limit = Date.now() - 30 * 86400000;
+  return Promise.all(
+    wishes
+      .filter((w) => w.removedAt?.toMillis && w.removedAt.toMillis() < limit)
+      .map((w) => deleteDoc(mine(uid, "wishes", w.id)))
+  );
+}
+
+// ---------- Reservas ----------
+const resRef = (owner, id) => mine(owner, "reservations", id);
+const giftData = (owner, w, note = "") => ({
+  owner, title: w.title, price: w.price ?? null, emoji: w.emoji || "🎁", image: w.image || "",
+  url: w.url || "", note, bought: false, at: serverTimestamp()
+});
+export async function reserve(uid, name, owner, w, shared, note) {
+  const b = writeBatch(db);
+  b.set(resRef(owner, w.id), { people: { [uid]: name }, shared });
+  b.set(mine(uid, "gifts", w.id), giftData(owner, w, note));
+  try {
+    await b.commit();
+  } catch (e) {
+    if (e.code === "permission-denied") throw friendly("Alguien se te ha adelantado con este 🙈");
+    throw e;
+  }
+}
+export async function joinReservation(uid, name, owner, w) {
+  const b = writeBatch(db);
+  b.update(resRef(owner, w.id), { [`people.${uid}`]: name });
+  b.set(mine(uid, "gifts", w.id), giftData(owner, w));
+  await b.commit();
+}
+export async function release(uid, owner, id) {
+  const snap = await getDoc(resRef(owner, id)).catch(() => null);
+  const people = snap?.exists() ? snap.data().people : {};
+  const b = writeBatch(db);
+  if (people[uid]) {
+    if (Object.keys(people).length > 1) b.update(resRef(owner, id), { [`people.${uid}`]: deleteField() });
+    else b.delete(resRef(owner, id));
+  }
+  b.delete(mine(uid, "gifts", id));
+  await b.commit();
+}
+export const updateGift = (uid, id, data) => updateDoc(mine(uid, "gifts", id), data);
+
+// ---------- Ideas para otros ----------
+export const savePerson = (uid, id, data) =>
+  id ? setDoc(mine(uid, "people", id), data, { merge: true }) : addDoc(mine(uid, "people"), data);
+export async function deletePerson(uid, id, ideas) {
+  const b = writeBatch(db);
+  ideas.forEach((i) => b.delete(mine(uid, "ideas", i.id)));
+  b.delete(mine(uid, "people", id));
+  await b.commit();
+}
+export function saveIdea(uid, id, f) {
+  const data = { ...wishPayload(f), personId: f.personId };
+  return id
+    ? updateDoc(mine(uid, "ideas", id), data)
+    : addDoc(mine(uid, "ideas"), { ...data, done: false, createdAt: serverTimestamp() });
+}
+
+// ---------- Importar la versión de pareja ----------
+export async function legacyStatus(uid) {
+  const read = async (n) => {
+    try {
+      const s = await getDoc(doc(db, "claims", n));
+      return s.exists() ? s.data().uid : null;
+    } catch {
+      return "otro";
+    }
+  };
+  const [p1, p2] = await Promise.all([read("p1"), read("p2")]);
+  const me = p1 === uid ? "p1" : p2 === uid ? "p2" : null;
+  const partner = me === "p1" ? p2 : me === "p2" ? p1 : null;
+  const done = me && (await getDoc(mine(uid, "private", "legacy"))).exists();
+  return { me, partner, imported: !!done, available: !me && (p1 === null || p2 === null) };
+}
+export async function claimLegacy(uid, name, pin) {
+  for (const n of ["p1", "p2"]) {
+    try {
+      await setDoc(doc(db, "claims", n), { uid, name: name.trim(), pin: await hashPin(n, pin) });
+      return n;
+    } catch (e) {
+      if (e.code !== "permission-denied") throw e;
+    }
+  }
+  throw friendly("Ese nombre y ese PIN no coinciden 🔐");
+}
+export async function importLegacy(uid, n) {
+  const other = n === "p1" ? "p2" : "p1";
+  const byOwner = (col) => getDocs(query(collection(db, col), where("owner", "==", n)));
+  const [couple, items, ideas, occ, already] = await Promise.all([
+    getDoc(doc(db, "meta", "couple")), byOwner("items"), byOwner("ideas"),
+    getDocs(collection(db, "occasions")), getDoc(mine(uid, "private", "legacy"))
+  ]);
+  if (already.exists() && already.data().imported) return 0;
+  const c = couple.data();
+  const occasions = Object.fromEntries(
+    occ.docs.map((d) => {
+      const { name, emoji, date, yearly } = d.data();
+      return [d.id, { id: d.id, name, emoji, date, yearly: !!yearly }];
+    })
+  );
+  const base = (d) =>
+    wishPayload({ url: "", note: "", emoji: "🎁", priority: 2, category: "whim", ...d, title: (d.title || "Deseo").slice(0, 200) });
+  const safe = (p) => ({ ...p, url: p.url.length > 2000 ? "" : p.url, image: p.image.length > 2000 ? "" : p.image });
+  const writes = [];
+  items.docs.forEach((s) => {
+    const d = s.data();
+    writes.push([mine(uid, "wishes", s.id), {
+      ...safe(base(d)), occasion: occasions[d.occasionId] || null,
+      everyone: true, visibleTo: [], groupId: "", forUid: "", forName: "", shared: false,
+      createdAt: d.createdAt || null, fulfilledAt: d.fulfilledAt || null, removedAt: null
+    }]);
+  });
+  if (ideas.size) writes.push([mine(uid, "people", "pareja"), { name: c[other], emoji: "💕", notes: "", linkedUid: "" }]);
+  ideas.docs.forEach((s) => {
+    const d = s.data();
+    writes.push([mine(uid, "ideas", s.id), {
+      ...safe(base(d)), personId: "pareja", done: !!d.done, createdAt: d.createdAt || null
+    }]);
+  });
+  Object.values(occasions).forEach(({ id, ...o }) => writes.push([mine(uid, "occasions", id), o]));
+  const info = c[`${n}Info`] || {};
+  const pick = (k) => String(info[k] || "").slice(0, 300);
+  writes.push([doc(db, "sizes", uid), Object.fromEntries(["ropa", "calzado", "anillo", "gustos", "vetado"].map((k) => [k, pick(k)]))]);
+  for (let i = 0; i < writes.length; i += 200) {
+    const b = writeBatch(db);
+    writes.slice(i, i + 200).forEach(([ref, data]) => b.set(ref, data));
+    await b.commit();
+  }
+  const avatar = c[`${n}Avatar`];
+  if (avatar && avatar.length < 60000) await updateDoc(doc(db, "profiles", uid), { avatar });
+  await setDoc(mine(uid, "private", "legacy"), { n, imported: true, reservations: false });
+  return items.size;
+}
+// Cuando los dos habéis entrado: os conecta y recupera lo que cada uno tenía pillado del otro.
+export async function finishLegacy(uid, name) {
+  const state = await getDoc(mine(uid, "private", "legacy"));
+  if (!state.exists() || state.data().reservations) return;
+  const { me, partner } = await legacyStatus(uid);
+  if (!me || !partner || partner === "otro") return;
+  const person = await getDoc(mine(uid, "people", "pareja"));
+  if (person.exists()) await updateDoc(person.ref, { linkedUid: partner });
+  await setDoc(linkRef(uid, partner), linkData(uid, partner));
+  await setDoc(linkRef(partner, uid), linkData(partner, uid));
+  const other = me === "p1" ? "p2" : "p1";
+  const items = await getDocs(query(collection(db, "items"), where("owner", "==", other)));
+  let pending = false;
+  for (const s of items.docs.filter((d) => d.data().reserved && !d.data().fulfilledAt)) {
+    const w = await getDoc(mine(partner, "wishes", s.id)).catch(() => null);
+    if (!w?.exists()) {
+      pending = true; // la otra persona aún no ha terminado de importar
+      continue;
+    }
+    const taken = await getDoc(mine(partner, "reservations", s.id));
+    if (taken.exists()) continue;
+    await reserve(uid, name, partner, { id: s.id, ...w.data() }, false, s.data().reservedNote || "");
+  }
+  if (!pending) await updateDoc(state.ref, { reservations: true });
+}

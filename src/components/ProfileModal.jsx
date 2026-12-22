@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { doc, setDoc } from "firebase/firestore";
-import { db } from "../firebase";
+import { useState } from "react";
+import { signOut } from "firebase/auth";
+import { auth } from "../firebase";
+import { run, saveProfile } from "../data";
 import { toast } from "../ui";
 import Avatar from "./Avatar";
-import PinModal from "./PinModal";
+import Sheet, { PRIMARY, SOFT } from "./Sheet";
 
-const COUPLE_DOC = doc(db, "meta", "couple");
 const AVATAR_EMOJIS = ["🦊", "🐻", "🐰", "🐱", "🐶", "🦁", "🐼", "🐨", "🦄", "🐸", "🐯", "🐹"];
 
 async function fileToAvatar(file) {
@@ -38,10 +37,10 @@ const INFO_FIELDS = [
   ["calzado", "👟 Calzado", "42"],
   ["anillo", "💍 Anillo", "12"],
   ["gustos", "🎨 Colores y estilos favoritos", "Azul marino, nada de logos gigantes"],
-  ["vetado", "🚫 Ni se te ocurra regalarme...", "Calcetines de oficina, tazas"]
+  ["vetado", "🚫 No me regaléis", "Calcetines de oficina"]
 ];
 
-function ProfileEditor({ personId, profile, onChange }) {
+function ProfileEditor({ profile, onChange }) {
   const [showInfo, setShowInfo] = useState(false);
   async function handleFile(e) {
     const file = e.target.files?.[0];
@@ -58,7 +57,7 @@ function ProfileEditor({ personId, profile, onChange }) {
   return (
     <div className="rounded-bubble bg-appbg/70 p-4">
       <div className="flex items-center gap-4 mb-3">
-        <Avatar personId={personId} name={profile.name} avatar={profile.avatar} size="lg" />
+        <Avatar name={profile.name} avatar={profile.avatar} size="lg" />
         <div className="flex-1 min-w-0">
           <label className="block text-xs font-bold uppercase tracking-wide text-ink/55 mb-1.5">
             Nombre o apodo
@@ -68,6 +67,7 @@ function ProfileEditor({ personId, profile, onChange }) {
             value={profile.name}
             onChange={(e) => onChange({ ...profile, name: e.target.value })}
             placeholder="Nombre"
+            maxLength={40}
           />
         </div>
       </div>
@@ -121,6 +121,7 @@ function ProfileEditor({ personId, profile, onChange }) {
               <input
                 className="w-full rounded-bubble bg-white border-2 border-transparent px-4 py-2.5 text-base font-semibold focus:outline-none focus:border-secondary transition-colors"
                 placeholder={placeholder}
+                maxLength={300}
                 value={profile.info[key] || ""}
                 onChange={(e) =>
                   onChange({ ...profile, info: { ...profile.info, [key]: e.target.value } })
@@ -134,123 +135,33 @@ function ProfileEditor({ personId, profile, onChange }) {
   );
 }
 
-export default function ProfileModal({ couple, whoAmI, onClose }) {
-  const [profiles, setProfiles] = useState({
-    p1: { name: couple.p1, avatar: couple.p1Avatar || "", info: couple.p1Info || {} },
-    p2: { name: couple.p2, avatar: couple.p2Avatar || "", info: couple.p2Info || {} }
-  });
+export default function ProfileModal({ uid, profile, sizes, groups, onImport, onClose }) {
+  const [form, setForm] = useState({ name: profile.name, avatar: profile.avatar || "", info: sizes || {} });
   const [saving, setSaving] = useState(false);
-  const [pinStep, setPinStep] = useState(null); // null | "verify" | "create"
-  const myPinHash = couple[`${whoAmI}Pin`];
-
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  async function handleSave(e) {
+  async function save(e) {
     e.preventDefault();
-    if (!profiles.p1.name.trim() || !profiles.p2.name.trim() || saving) return;
+    if (!form.name.trim() || saving) return;
     setSaving(true);
-    await setDoc(
-      COUPLE_DOC,
-      {
-        p1: profiles.p1.name.trim(),
-        p2: profiles.p2.name.trim(),
-        p1Avatar: profiles.p1.avatar,
-        p2Avatar: profiles.p2.avatar,
-        p1Info: profiles.p1.info,
-        p2Info: profiles.p2.info
-      },
-      { merge: true }
+    const info = Object.fromEntries(INFO_FIELDS.map(([k]) => [k, (form.info[k] || "").trim()]));
+    const ok = await run(
+      () => saveProfile(uid, profile, { name: form.name.trim(), avatar: form.avatar, sizes: info }, groups),
+      "Perfil guardado 💫"
     );
-    toast("Perfiles guardados 💫");
-    onClose();
+    if (ok) onClose();
+    else setSaving(false);
   }
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-sm animate-fadeIn"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <form
-        onSubmit={handleSave}
-        className="w-full sm:max-w-md bg-white rounded-t-blob sm:rounded-blob shadow-float p-6 sm:p-8 animate-slideUp sm:animate-popIn max-h-[92dvh] overflow-y-auto"
-      >
-        <div aria-hidden className="sm:hidden mx-auto -mt-1 mb-4 h-1.5 w-12 rounded-full bg-ink/15" />
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="font-extrabold text-xl text-ink">Vuestros perfiles 💕</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-11 h-11 rounded-full bg-appbg text-ink/50 font-bold hover:bg-ink/10 transition-colors"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-4 mb-6">
-          <ProfileEditor
-            personId="p1"
-            profile={profiles.p1}
-            onChange={(p) => setProfiles({ ...profiles, p1: p })}
-          />
-          <ProfileEditor
-            personId="p2"
-            profile={profiles.p2}
-            onChange={(p) => setProfiles({ ...profiles, p2: p })}
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={saving || !profiles.p1.name.trim() || !profiles.p2.name.trim()}
-          className="w-full bg-primary text-white font-extrabold text-lg rounded-bubble py-3.5 shadow-soft active:translate-y-1 active:shadow-none transition-all disabled:opacity-40"
-        >
-          {saving ? "Guardando..." : "Guardar perfiles"}
-        </button>
-
-        {whoAmI && (
-          <button
-            type="button"
-            onClick={() => setPinStep(myPinHash ? "verify" : "create")}
-            className="mt-3 w-full text-ink/45 hover:text-ink/70 text-sm font-bold py-1 transition-colors"
-          >
-            {myPinHash ? "🔐 Cambiar mi PIN" : "🔐 Crear mi PIN"}
-          </button>
+  return (
+    <Sheet title="Tu perfil" onClose={onClose} onSubmit={save}>
+      <ProfileEditor profile={form} onChange={setForm} />
+      <button type="submit" disabled={saving || !form.name.trim()} className={`${PRIMARY} mt-5`}>
+        {saving ? "Guardando..." : "Guardar perfil"}
+      </button>
+      <div className="flex flex-col gap-2 mt-4">
+        {onImport && (
+          <button type="button" className={SOFT} onClick={onImport}>Traer mi lista de la Wishlist de Pareja</button>
         )}
-      </form>
-
-      {pinStep === "verify" && (
-        <PinModal
-          mode="verify"
-          personId={whoAmI}
-          personName={couple[whoAmI]}
-          expectedHash={myPinHash}
-          onClose={() => setPinStep(null)}
-          onSuccess={() => setPinStep("create")}
-        />
-      )}
-      {pinStep === "create" && (
-        <PinModal
-          mode="create"
-          personId={whoAmI}
-          personName={couple[whoAmI]}
-          onClose={() => setPinStep(null)}
-          onSuccess={async (hash) => {
-            await setDoc(COUPLE_DOC, { [`${whoAmI}Pin`]: hash }, { merge: true });
-            setPinStep(null);
-            toast("PIN actualizado 🔐");
-          }}
-        />
-      )}
-    </div>,
-    document.body
+        <button type="button" className={SOFT} onClick={() => signOut(auth)}>Cerrar sesión</button>
+      </div>
+    </Sheet>
   );
 }

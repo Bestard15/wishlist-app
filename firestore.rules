@@ -1,0 +1,207 @@
+rules_version = '2';
+
+// Modelo (ver docs/como-funciona.md):
+//  users/{uid}/wishes        deseos; cada uno dice quién lo ve
+//  users/{uid}/reservations  quién regala qué; el dueño de la lista NO puede leerlo
+//  users/{uid}/{ideas,people,gifts,groups,occasions}  solo de {uid}
+//  links/{dueño_visor}       permiso para ver la lista general de alguien
+//  codes/{código}            ID de una persona o de un grupo
+//  items, ideas, occasions, meta  versión antigua de pareja: solo lectura, para importar
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function data() { return request.resource.data; }
+
+    function member(g, u) {
+      return exists(/databases/$(database)/documents/groups/$(g)/members/$(u));
+    }
+    function linkDoc(owner, viewer) {
+      return /databases/$(database)/documents/links/$(owner + '_' + viewer);
+    }
+    // Un permiso que viene de un grupo deja de valer en cuanto uno de los dos sale del grupo.
+    function linkValid(l) {
+      return l.via == '' || (member(l.via, l.owner) && member(l.via, l.viewer));
+    }
+    function linked(owner, viewer) {
+      return exists(linkDoc(owner, viewer)) && linkValid(get(linkDoc(owner, viewer)).data);
+    }
+
+    // ---- Versión antigua: quién era cada uno de la pareja ----
+    function claimDoc(n) { return /databases/$(database)/documents/claims/$(n); }
+    function isClaim(n, u) { return exists(claimDoc(n)) && get(claimDoc(n)).data.uid == u; }
+    function fromCouple(u) { return isClaim('p1', u) || isClaim('p2', u); }
+
+    // ---- Códigos (IDs) ----
+    function codeOk(c, d) {
+      return c.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && d.keys().hasOnly(['type', 'uid', 'gid', 'name', 'emoji'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && ((d.type == 'user' && d.uid == me())
+          || (d.type == 'group' && getAfter(/databases/$(database)/documents/groups/$(d.gid)).data.owner == me()));
+    }
+    function codeMine(d) {
+      return (d.type == 'user' && d.uid == me())
+        || (d.type == 'group' && get(/databases/$(database)/documents/groups/$(d.gid)).data.owner == me());
+    }
+    match /codes/{code} {
+      allow get: if signed();
+      allow create: if signed() && codeOk(code, data());
+      allow update: if signed() && codeMine(resource.data) && codeOk(code, data());
+      allow delete: if signed() && codeMine(resource.data);
+    }
+    function codeData(c) { return get(/databases/$(database)/documents/codes/$(c)).data; }
+    function codeOfUser(c, u) {
+      return c.size() == 8 && exists(/databases/$(database)/documents/codes/$(c))
+        && codeData(c).type == 'user' && codeData(c).uid == u;
+    }
+    function codeOfGroup(c, g) {
+      return c.size() == 8 && exists(/databases/$(database)/documents/codes/$(c))
+        && codeData(c).type == 'group' && codeData(c).gid == g;
+    }
+
+    // ---- Permisos para ver una lista ----
+    function linkOk(id, d) {
+      return d.keys().hasOnly(['owner', 'viewer', 'via', 'code', 'createdAt'])
+        && d.owner is string && d.viewer is string && d.via is string && d.code is string
+        && d.owner != d.viewer && id == d.owner + '_' + d.viewer
+        && (me() == d.owner || me() == d.viewer)
+        && (
+          (d.via != '' && member(d.via, d.owner) && member(d.via, d.viewer))
+          || (d.via == '' && (
+            // he usado el ID de esa persona
+            (me() == d.viewer && codeOfUser(d.code, d.owner))
+            // correspondo: yo ya veo la suya y le abro la mía
+            || (me() == d.owner && existsAfter(linkDoc(d.viewer, d.owner)))
+            // éramos la pareja de la versión antigua
+            || (isClaim('p1', d.owner) && isClaim('p2', d.viewer))
+            || (isClaim('p2', d.owner) && isClaim('p1', d.viewer))
+          ))
+        );
+    }
+    match /links/{id} {
+      allow read: if signed() && (resource.data.owner == me() || resource.data.viewer == me());
+      allow create, update: if signed() && linkOk(id, data());
+      allow delete: if signed() && (resource.data.owner == me() || resource.data.viewer == me());
+    }
+
+    // ---- Perfiles ----
+    match /profiles/{uid} {
+      allow get: if signed() && (uid == me()
+        || exists(linkDoc(uid, me())) || exists(linkDoc(me(), uid)));
+      allow create, update: if signed() && uid == me()
+        && data().keys().hasOnly(['name', 'avatar', 'code', 'updatedAt'])
+        && data().name is string && data().name.size() > 0 && data().name.size() <= 40
+        && data().avatar is string && data().avatar.size() < 60000;
+    }
+    match /sizes/{uid} {
+      allow get: if signed() && (uid == me() || linked(uid, me()));
+      allow create, update: if signed() && uid == me()
+        && data().keys().hasOnly(['ropa', 'calzado', 'anillo', 'gustos', 'vetado']);
+    }
+
+    // ---- Grupos ----
+    match /groups/{g} {
+      allow get: if signed() && member(g, me());
+      allow create: if signed() && data().owner == me()
+        && data().keys().hasOnly(['name', 'emoji', 'owner', 'code', 'createdAt'])
+        && data().name is string && data().name.size() > 0 && data().name.size() <= 40;
+      allow update: if signed() && resource.data.owner == me() && data().owner == me()
+        && data().keys().hasOnly(['name', 'emoji', 'owner', 'code', 'createdAt'])
+        && data().name is string && data().name.size() > 0 && data().name.size() <= 40;
+      allow delete: if signed() && resource.data.owner == me();
+
+      match /members/{uid} {
+        allow read: if signed() && member(g, me());
+        allow create: if signed() && uid == me()
+          && data().keys().hasOnly(['name', 'avatar', 'code', 'joinedAt'])
+          && data().name is string && data().name.size() <= 40
+          && data().avatar is string && data().avatar.size() < 60000
+          && (codeOfGroup(data().code, g)
+            || getAfter(/databases/$(database)/documents/groups/$(g)).data.owner == me());
+        allow update: if signed() && uid == me()
+          && data().diff(resource.data).affectedKeys().hasOnly(['name', 'avatar'])
+          && data().name is string && data().name.size() <= 40
+          && data().avatar is string && data().avatar.size() < 60000;
+        allow delete: if signed() && (uid == me()
+          || get(/databases/$(database)/documents/groups/$(g)).data.owner == me());
+      }
+    }
+
+    // ---- Lo de cada persona ----
+    match /users/{owner} {
+      function isOwner() { return signed() && owner == me(); }
+
+      function canSee(w) {
+        return (linked(owner, me()) && (w.everyone == true || me() in w.visibleTo))
+          || (w.groupId != '' && member(w.groupId, me()) && member(w.groupId, owner));
+      }
+      function link(u) { return u is string && u.size() <= 2000 && (u == '' || u.matches('^https?://.*')); }
+      function wishOk() {
+        return data().keys().hasOnly(['title', 'url', 'note', 'price', 'emoji', 'priority', 'category',
+            'image', 'occasion', 'everyone', 'visibleTo', 'groupId', 'forUid', 'forName', 'shared',
+            'createdAt', 'fulfilledAt', 'removedAt'])
+          && data().keys().hasAll(['title', 'url', 'image', 'everyone', 'visibleTo', 'groupId'])
+          && data().title is string && data().title.size() > 0 && data().title.size() <= 200
+          && link(data().url) && link(data().image)
+          && data().everyone is bool && data().groupId is string
+          && data().visibleTo is list && data().visibleTo.size() <= 50;
+      }
+
+      match /wishes/{w} {
+        allow read: if isOwner() || (signed() && canSee(resource.data));
+        allow create, update: if isOwner() && wishOk();
+        allow delete: if isOwner();
+      }
+
+      // El dueño no puede leer ni tocar esto: la sorpresa la guarda el servidor.
+      match /reservations/{w} {
+        function notOwner() { return signed() && owner != me(); }
+        function wish() { return get(/databases/$(database)/documents/users/$(owner)/wishes/$(w)); }
+        function wishSeen() { return wish() != null && canSee(wish().data); }
+        function people() { return resource.data.people; }
+
+        allow get: if notOwner() && ((resource != null && me() in people()) || wishSeen());
+        allow create: if notOwner() && wishSeen()
+          && data().keys().hasOnly(['people', 'shared'])
+          && data().people.keys().hasOnly([me()]) && data().people.keys().hasAll([me()])
+          && data().people[me()] is string && data().people[me()].size() <= 40
+          && data().shared is bool;
+        // Apuntarse a un regalo entre varios, o quitarse
+        allow update: if notOwner()
+          && data().keys().hasOnly(['people', 'shared']) && data().shared == resource.data.shared
+          && data().people.diff(people()).affectedKeys().hasOnly([me()])
+          && ((me() in data().people && resource.data.shared == true && wishSeen()
+                && data().people[me()] is string && data().people[me()].size() <= 40)
+            || (!(me() in data().people) && data().people.size() > 0));
+        allow delete: if notOwner() && people().keys().hasOnly([me()]);
+      }
+
+      match /ideas/{d} { allow read, write: if isOwner(); }
+      match /people/{d} { allow read, write: if isOwner(); }
+      match /gifts/{d} { allow read, write: if isOwner(); }
+      match /groups/{d} { allow read, write: if isOwner(); }
+      match /occasions/{d} { allow read, write: if isOwner(); }
+      match /private/{d} { allow read, write: if isOwner(); }
+    }
+
+    // ---- Importar la versión antigua ----
+    // Demuestras quién eras con tu nombre y tu PIN; lo comprueba el servidor y solo vale una vez.
+    match /claims/{n} {
+      allow get: if signed() && (resource == null || fromCouple(me()));
+      allow create: if signed() && n in ['p1', 'p2']
+        && data().keys().hasOnly(['uid', 'name', 'pin']) && data().uid == me()
+        && !fromCouple(me())
+        && data().pin is string && data().pin.size() == 64
+        && data().pin == get(/databases/$(database)/documents/meta/couple).data[n + 'Pin']
+        && data().name.lower() == get(/databases/$(database)/documents/meta/couple).data[n].lower();
+    }
+    match /meta/couple { allow get: if signed() && fromCouple(me()); }
+    match /items/{d} { allow read: if signed() && fromCouple(me()); }
+    match /ideas/{d} {
+      allow read: if signed() && ((resource.data.owner == 'p1' && isClaim('p1', me()))
+        || (resource.data.owner == 'p2' && isClaim('p2', me())));
+    }
+    match /occasions/{d} { allow read: if signed() && fromCouple(me()); }
+  }
+}

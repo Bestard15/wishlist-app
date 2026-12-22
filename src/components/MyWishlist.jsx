@@ -1,23 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where
-} from "firebase/firestore";
-import { db } from "../firebase";
-import { fmtPrice, normalizeUrl, toast } from "../ui";
+import { audienceLabel, seenBy } from "../audience";
+import { run, saveWish, setFulfilled, setRemoved } from "../data";
+import { fmtPrice } from "../ui";
 import ListControls, { matchesPrice, sortItems } from "./ListControls";
+import VisibilityModal from "./VisibilityModal";
 import WishCard from "./WishCard";
 import WishModal from "./WishModal";
-
-const ITEMS = collection(db, "items");
 
 export function SkeletonCard() {
   return (
@@ -33,153 +22,113 @@ export function SkeletonCard() {
   );
 }
 
-export default function MyWishlist({ myId, occasions, occasionsById }) {
-  const [items, setItems] = useState(null);
+export function AddButton({ label, onClick }) {
+  return createPortal(
+    <button onClick={onClick} aria-label={label}
+      className="fixed bottom-24 right-5 sm:bottom-10 sm:right-10 z-40 w-14 h-14 rounded-full bg-primary text-white text-3xl font-bold shadow-[0_16px_40px_rgba(255,107,107,0.4)] hover:scale-110 active:scale-90 transition-transform flex items-center justify-center leading-none animate-popIn">
+      +
+    </button>,
+    document.body
+  );
+}
+
+export default function MyWishlist({ uid, items, occasions, contacts, groups, onImport }) {
   const [modal, setModal] = useState(null); // null | { item? }
+  const [reviewing, setReviewing] = useState(false);
   const [filter, setFilter] = useState("all");
   const [price, setPrice] = useState("any");
   const [sort, setSort] = useState("recent");
+  const [as, setAs] = useState("");
 
-  useEffect(() => {
-    const q = query(ITEMS, where("owner", "==", myId));
-    return onSnapshot(q, (snap) => {
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      // Más recientes primero; los pendientes de serverTimestamp (null) arriba
-      list.sort((a, b) => (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity));
-      setItems(list);
-    });
-  }, [myId]);
-
-  async function saveWish(form) {
-    const payload = {
-      title: form.title.trim(),
-      url: normalizeUrl(form.url),
-      note: form.note.trim(),
-      price: form.price === "" ? null : Number(form.price),
-      emoji: form.emoji,
-      priority: form.priority,
-      category: form.category,
-      occasionId: form.occasionId || null,
-      image: form.image || ""
-    };
-    if (modal?.item) {
-      await updateDoc(doc(db, "items", modal.item.id), payload);
-      toast("Deseo actualizado 💫");
-    } else {
-      await addDoc(ITEMS, {
-        ...payload,
-        owner: myId,
-        reserved: false,
-        createdAt: serverTimestamp()
-      });
-      toast("¡Deseo apuntado! ✨");
-    }
-    setModal(null);
+  async function save(form) {
+    const ok = await run(
+      () => saveWish(uid, modal.item?.id, form),
+      modal.item ? "Deseo actualizado 💫" : "¡Deseo apuntado! ✨"
+    );
+    if (ok) setModal(null);
+    return ok;
   }
 
-  async function removeItem(id) {
-    await deleteDoc(doc(db, "items", id));
-    toast("Deseo eliminado 🗑️");
-  }
+  if (items === null)
+    return (
+      <div className="max-w-2xl mx-auto flex flex-col gap-3">
+        <SkeletonCard />
+        <SkeletonCard />
+      </div>
+    );
 
-  async function fulfillItem(id) {
-    await updateDoc(doc(db, "items", id), { fulfilledAt: serverTimestamp() });
-    toast("¡Al salón de la fama! 🏆");
-  }
-
-  const active = items?.filter((i) => !i.fulfilledAt) ?? null;
-  const visible = active
-    ? sortItems(
-        active.filter((i) => (filter === "all" || i.category === filter) && matchesPrice(i, price)),
-        sort
-      )
-    : null;
-  const totalPrice = visible?.reduce((sum, i) => sum + (i.price || 0), 0) ?? 0;
+  const active = items.filter((i) => !i.fulfilledAt && !i.removedAt);
+  const people = Object.values(contacts).filter((c) => c.seesMe);
+  const lens = contacts[as];
+  const visible = sortItems(
+    active.filter(
+      (i) => (filter === "all" || i.category === filter) && matchesPrice(i, price) && (!lens || seenBy(i, lens))
+    ),
+    sort
+  );
+  const total = visible.reduce((sum, i) => sum + (i.price || 0), 0);
 
   return (
     <div className="max-w-2xl mx-auto">
-      {items === null && (
-        <div className="flex flex-col gap-3">
-          <SkeletonCard />
-          <SkeletonCard />
+      {active.length === 0 ? (
+        <div className="text-center py-14 animate-popIn">
+          <div className="text-6xl mb-4" aria-hidden>🎈</div>
+          <p className="font-extrabold text-xl mb-1">Tu lista está vacía</p>
+          <p className="text-ink/60 mb-6 max-w-xs mx-auto">Apunta esa cosa que llevas tiempo mirando.</p>
+          <button onClick={() => setModal({})}
+            className="bg-primary text-white font-extrabold rounded-bubble px-6 py-3 shadow-soft active:translate-y-1 active:shadow-none transition-all">
+            Añadir un deseo
+          </button>
+          {onImport && (
+            <button onClick={onImport} className="block mx-auto mt-4 min-h-[44px] text-sm font-extrabold text-ink/60 underline underline-offset-4">
+              Traer mi lista de la Wishlist de Pareja
+            </button>
+          )}
         </div>
-      )}
-
-      {active?.length > 0 && (
+      ) : (
         <>
-          <ListControls
-            filter={filter}
-            onFilter={setFilter}
-            price={price}
-            onPrice={setPrice}
-            sort={sort}
-            onSort={setSort}
-          />
-          <p className="text-center text-xs font-bold text-ink/55 mb-4">
+          <ListControls filter={filter} onFilter={setFilter} price={price} onPrice={setPrice} sort={sort} onSort={setSort} />
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+            <button onClick={() => setReviewing(true)}
+              className="bg-white/80 text-ink/70 text-[13px] font-extrabold rounded-full px-4 min-h-[40px]">
+              🔒 Quién ve qué
+            </button>
+            {people.length > 0 && (
+              <select aria-label="Ver mi lista como otra persona" value={as} onChange={(e) => setAs(e.target.value)}
+                className="bg-white/80 text-ink/70 text-[13px] font-extrabold rounded-full px-3 min-h-[40px] max-w-[12rem]">
+                <option value="">👀 Verla como...</option>
+                {people.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}
+              </select>
+            )}
+          </div>
+          <p className="text-center text-xs font-bold text-ink/55 mb-4" data-testid="count">
+            {lens && `${lens.name} ve `}
             {visible.length} {visible.length === 1 ? "deseo" : "deseos"}
-            {totalPrice > 0 && <> · ~{fmtPrice(totalPrice)} €</>}
+            {total > 0 && <> · ~{fmtPrice(total)} €</>}
           </p>
+          {visible.length === 0 && (
+            <p className="text-center text-ink/55 font-semibold py-10">Nada por aquí con este filtro.</p>
+          )}
+          <div className="flex flex-col gap-3">
+            {visible.map((item, i) => (
+              <WishCard key={item.id} item={item} mode="mine"
+                audience={audienceLabel(item, contacts, groups)}
+                style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
+                onEdit={() => setModal({ item })}
+                onDelete={() => run(() => setRemoved(uid, item.id, true), "Deseo eliminado 🗑️")}
+                onFulfill={() => run(() => setFulfilled(uid, item.id, true), "¡Al salón de la fama! 🏆")}
+              />
+            ))}
+          </div>
+          <AddButton label="Añadir deseo" onClick={() => setModal({})} />
         </>
       )}
-
-      {active?.length === 0 && (
-        <div className="text-center py-14 animate-popIn">
-          <div className="text-6xl mb-4 animate-wiggle inline-block">🎈</div>
-          <p className="font-extrabold text-xl text-ink mb-1">Tu lista está vacía</p>
-          <p className="text-ink/60 mb-6 max-w-xs mx-auto">
-            Pide sin miedo: apunta esa cosita que llevas tiempo mirando 👀
-          </p>
-          <button
-            onClick={() => setModal({})}
-            className="bg-primary text-white font-extrabold rounded-bubble px-6 py-3 shadow-soft active:translate-y-1 active:shadow-none transition-all"
-          >
-            ＋ Mi primer deseo
-          </button>
-        </div>
-      )}
-
-      {active?.length > 0 && visible.length === 0 && (
-        <p className="text-center text-ink/55 font-semibold py-10 animate-popIn">
-          Nada por aquí con este filtro 🤷
-        </p>
-      )}
-
-      {visible?.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {visible.map((item, i) => (
-            <WishCard
-              key={item.id}
-              item={item}
-              mode="mine"
-              occasionsById={occasionsById}
-              style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
-              onEdit={() => setModal({ item })}
-              onDelete={() => removeItem(item.id)}
-              onFulfill={() => fulfillItem(item.id)}
-            />
-          ))}
-        </div>
-      )}
-
-      {active?.length > 0 &&
-        createPortal(
-          <button
-            onClick={() => setModal({})}
-            aria-label="Añadir deseo"
-            className="fixed bottom-24 right-5 sm:bottom-10 sm:right-10 z-40 w-14 h-14 rounded-full bg-primary text-white text-3xl font-bold shadow-[0_16px_40px_rgba(255,107,107,0.4)] hover:scale-110 active:scale-90 transition-transform flex items-center justify-center leading-none animate-popIn"
-          >
-            +
-          </button>,
-          document.body
-        )}
-
       {modal && (
-        <WishModal
-          initial={modal.item}
-          occasions={occasions}
-          onSave={saveWish}
-          onClose={() => setModal(null)}
-        />
+        <WishModal initial={modal.item} occasions={occasions} contacts={contacts} groups={groups}
+          onSave={save} onClose={() => setModal(null)} />
+      )}
+      {reviewing && (
+        <VisibilityModal uid={uid} wishes={active} contacts={contacts} groups={groups} onClose={() => setReviewing(false)} />
       )}
     </div>
   );
