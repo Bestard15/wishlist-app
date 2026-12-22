@@ -7,6 +7,7 @@
 - En un grupo todos ven la lista general de todos. Al salir se pierde el acceso en el acto.
 - Quitar a alguien cambia el ID, para que no vuelva a entrar con el antiguo.
 - Quién ha pillado un regalo lo saben los demás, nunca el dueño: lo impide `firestore.rules`, no la pantalla.
+- La lista antigua guardaba cada deseo junto a quién lo tenía pillado: tras importarla, nadie puede volver a leer la suya.
 - Un deseo eliminado se guarda oculto 30 días para avisar a quien ya lo hubiera pillado.
 - Las ideas para otros (con cuenta o sin ella) solo las ve quien las apunta.
 

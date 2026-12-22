@@ -182,7 +182,8 @@ service cloud.firestore {
       match /gifts/{d} { allow read, write: if isOwner(); }
       match /groups/{d} { allow read, write: if isOwner(); }
       match /occasions/{d} { allow read, write: if isOwner(); }
-      match /private/{d} { allow read, write: if isOwner(); }
+      // Sin borrar: la marca «legacy» cierra para siempre la lectura de los deseos antiguos propios.
+      match /private/{d} { allow read, create, update: if isOwner(); }
     }
 
     // ---- Importar la versión antigua ----
@@ -201,8 +202,19 @@ service cloud.firestore {
             && data().pin == get(/databases/$(database)/documents/meta/couple).data[n + 'Pin']
             && data().name.lower() == get(/databases/$(database)/documents/meta/couple).data[n].lower()));
     }
-    match /meta/couple { allow get: if signed() && fromCouple(me()); }
-    match /items/{d} { allow read: if signed() && fromCouple(me()); }
+    // En la versión antigua, el deseo y quién lo tenía pillado van en la misma ficha. Por eso cada uno
+    // solo lee los suyos para importarlos, una vez; después, ni eso: vería sus propias sorpresas.
+    function importing() {
+      return !exists(/databases/$(database)/documents/users/$(me())/private/legacy);
+    }
+    match /meta/couple { allow get: if signed() && fromCouple(me()) && importing(); }
+    match /items/{d} {
+      allow read: if signed()
+        && ((resource.data.owner == 'p2' && isClaim('p1', me()))
+          || (resource.data.owner == 'p1' && isClaim('p2', me()))
+          || (resource.data.owner == 'p1' && isClaim('p1', me()) && importing())
+          || (resource.data.owner == 'p2' && isClaim('p2', me()) && importing()));
+    }
     match /ideas/{d} {
       allow read: if signed() && ((resource.data.owner == 'p1' && isClaim('p1', me()))
         || (resource.data.owner == 'p2' && isClaim('p2', me())));

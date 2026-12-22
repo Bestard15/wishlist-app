@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment
 } from "@firebase/rules-unit-testing";
 import {
-  collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch
+  collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch
 } from "firebase/firestore";
 
 let env;
@@ -120,6 +120,36 @@ describe("reservas", () => {
     await no(getDocs(collection(db("juan"), "users/juan/reservations")));
     await no(deleteDoc(res("juan")));
   });
+  it("el dueño no se entera por ningún camino de lo que le van a regalar", async () => {
+    await si(setDoc(res("reyes"), solo("reyes")));
+    await si(setDoc(doc(db("reyes"), "users/reyes/gifts/todos"), { owner: "juan", title: "X", bought: true }));
+    const j = db("juan");
+    // Ni la reserva, ni si existe (pillado y libre responden lo mismo), ni buscándola en bloque
+    await no(getDoc(res("juan")));
+    await no(getDoc(res("juan", "familia")));
+    await no(getDocs(query(collection(j, "users/juan/reservations"), where("shared", "==", false))));
+    await no(getDocs(collectionGroup(j, "reservations")));
+    await no(setDoc(res("juan"), solo("juan")));
+    await no(setDoc(res("juan", "familia"), solo("juan")));
+    await no(updateDoc(res("juan"), { "people.juan": "juan" }));
+    // Ni lo que ha apuntado como comprado quien se lo regala
+    await no(getDoc(doc(j, "users/reyes/gifts/todos")));
+    await no(getDocs(collection(j, "users/reyes/gifts")));
+    await no(getDocs(query(collectionGroup(j, "gifts"), where("owner", "==", "juan"))));
+    await no(getDocs(collection(j, "users/reyes/ideas")));
+    await no(getDocs(collection(j, "users/reyes/people")));
+    // Puede editar o quitar el deseo como si nada, y sigue sin enterarse
+    await si(updateDoc(doc(j, "users/juan/wishes/todos"), { title: "Y" }));
+    await si(updateDoc(doc(j, "users/juan/wishes/todos"), { removedAt: null }));
+    await no(getDoc(res("juan")));
+  });
+  it("compartir grupo no abre las reservas propias ni los regalos de los demás", async () => {
+    await si(setDoc(res("papa", "familia"), solo("papa")));
+    await si(setDoc(doc(db("papa"), "users/papa/gifts/familia"), { owner: "juan", title: "X" }));
+    await no(getDoc(res("juan", "familia")));
+    await no(getDocs(collection(db("juan"), "users/papa/gifts")));
+    await no(getDoc(res("ana", "familia")));
+  });
   it("no se puede pisar la reserva de otra persona", async () => {
     await si(setDoc(res("reyes"), solo("reyes")));
     await no(setDoc(res("ana"), solo("ana")));
@@ -225,6 +255,21 @@ describe("importar la versión antigua", () => {
     await si(claim(ok, "p1", { name: "jubestard", pin: "" }));
     await no(claim("juan", "p1", { name: "Juan", pin: PIN }));
     await no(getDocs(query(collection(db(ok), "ideas"), where("owner", "==", "p2"))));
+  });
+  it("en la lista antigua tampoco se ve qué me tenían pillado, una vez importada", async () => {
+    await admin(async (d) => {
+      await setDoc(doc(d, "items/b"), { owner: "p2", title: "B", reserved: true });
+    });
+    await si(claim("juan", "p1", { name: "Juan", pin: PIN }));
+    await si(getDoc(doc(db("juan"), "meta/couple")));
+    await si(getDocs(query(collection(db("juan"), "items"), where("owner", "==", "p1"))));
+    await si(setDoc(doc(db("juan"), "users/juan/private/legacy"), { n: "p1", imported: true }));
+    await no(getDocs(query(collection(db("juan"), "items"), where("owner", "==", "p1"))));
+    await no(getDoc(doc(db("juan"), "items/a")));
+    await no(getDoc(doc(db("juan"), "meta/couple")));
+    await no(deleteDoc(doc(db("juan"), "users/juan/private/legacy")));
+    // Lo que yo le tenía pillado a la otra persona sí se recupera
+    await si(getDocs(query(collection(db("juan"), "items"), where("owner", "==", "p2"))));
   });
   it("la pareja queda conectada sin intercambiar IDs", async () => {
     await admin((d) => deleteDoc(doc(d, "links/juan_reyes")));

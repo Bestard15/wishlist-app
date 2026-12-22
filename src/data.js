@@ -287,11 +287,12 @@ export async function claimLegacy(uid, name, pin) {
 export async function importLegacy(uid, n) {
   const other = n === "p1" ? "p2" : "p1";
   const byOwner = (col) => getDocs(query(collection(db, col), where("owner", "==", n)));
-  const [couple, items, ideas, occ, already] = await Promise.all([
+  // Lo primero: con la importación hecha, el servidor ya no deja leer la lista antigua propia.
+  if ((await getDoc(mine(uid, "private", "legacy"))).exists()) return 0;
+  const [couple, items, ideas, occ] = await Promise.all([
     getDoc(doc(db, "meta", "couple")), byOwner("items"), byOwner("ideas"),
-    getDocs(collection(db, "occasions")), getDoc(mine(uid, "private", "legacy"))
+    getDocs(collection(db, "occasions"))
   ]);
-  if (already.exists() && already.data().imported) return 0;
   const c = couple.data();
   const occasions = Object.fromEntries(
     occ.docs.map((d) => {
