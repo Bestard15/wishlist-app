@@ -124,14 +124,26 @@ export async function createGroup(uid, profile, name, emoji) {
   await b.commit();
   return ref.id;
 }
+export const syncMyName = (uid, { name, avatar = "" }, groups) =>
+  Promise.all(
+    groups
+      .filter((g) => g.members.some((m) => m.uid === uid && (m.name !== name || m.avatar !== avatar)))
+      .map((g) => updateDoc(doc(db, "groups", g.id, "members", uid), { name, avatar }))
+  );
 export async function joinGroup(uid, profile, found) {
   const b = writeBatch(db);
   b.set(doc(db, "groups", found.gid, "members", uid), memberData(profile, found.code));
   b.set(mine(uid, "groups", found.gid), { joinedAt: serverTimestamp() });
   await b.commit();
 }
-export async function removeMember(group, uid, isMe) {
+export async function removeMember(group, uid, isMe, myIdeas = []) {
   const b = writeBatch(db);
+  // Al salir me llevo mis ideas: vuelven a ser solo mías
+  if (isMe)
+    myIdeas.filter((i) => i.groupId === group.id).forEach((i) => {
+      b.delete(sharedRef(group.id, i.id));
+      b.update(mine(uid, "ideas", i.id), { groupId: "" });
+    });
   b.delete(doc(db, "groups", group.id, "members", uid));
   if (isMe) b.delete(mine(uid, "groups", group.id));
   else {
@@ -240,20 +252,61 @@ export async function release(uid, owner, id) {
 export const updateGift = (uid, id, data) => updateDoc(mine(uid, "gifts", id), data);
 
 // ---------- Ideas para otros ----------
-export const savePerson = (uid, id, data) =>
-  id ? setDoc(mine(uid, "people", id), data, { merge: true }) : addDoc(mine(uid, "people"), data);
-export async function deletePerson(uid, id, ideas) {
+export async function deletePerson(uid, id, ideas, shared) {
   const b = writeBatch(db);
-  ideas.forEach((i) => b.delete(mine(uid, "ideas", i.id)));
+  ideas.forEach((i) => {
+    b.delete(mine(uid, "ideas", i.id));
+    if (shared[i.id]) b.delete(sharedRef(i.groupId, i.id));
+  });
   b.delete(mine(uid, "people", id));
   await b.commit();
 }
-export function saveIdea(uid, id, f) {
-  const data = { ...wishPayload(f), personId: f.personId };
-  return id
-    ? updateDoc(mine(uid, "ideas", id), data)
-    : addDoc(mine(uid, "ideas"), { ...data, done: false, createdAt: serverTimestamp() });
+// Vincular una ficha con su cuenta. Lo ya compartido se le oculta en el mismo guardado.
+export async function linkPerson(uid, id, data, ideas, shared) {
+  const b = writeBatch(db);
+  const ref = id ? mine(uid, "people", id) : doc(mine(uid, "people"));
+  b.set(ref, data, { merge: true });
+  // Lo apuntado cuando esa cuenta aún no tenía ficha pasa a la ficha
+  if (data.linkedUid && data.linkedUid !== ref.id)
+    ideas.filter((i) => i.personId === data.linkedUid).forEach((i) => b.update(mine(uid, "ideas", i.id), { personId: ref.id }));
+  if (data.linkedUid)
+    ideas.filter((i) => i.personId === ref.id && shared[i.id]).forEach((i) =>
+      b.update(sharedRef(i.groupId, i.id), {
+        forUid: data.linkedUid, visibleTo: shared[i.id].visibleTo.filter((v) => v !== data.linkedUid)
+      })
+    );
+  await b.commit();
 }
+
+// La idea es siempre mía; si la comparto, el grupo recibe una copia con quién puede verla.
+const sharedRef = (g, id) => doc(db, "groups", g, "ideas", id);
+export async function saveIdea(uid, old, f, share, shared) {
+  const ref = old ? mine(uid, "ideas", old.id) : doc(mine(uid, "ideas"));
+  const wish = wishPayload(f);
+  const data = { ...wish, personId: f.personId, groupId: share?.groupId || "" };
+  const b = writeBatch(db);
+  if (old) b.update(ref, data);
+  else b.set(ref, { ...data, done: false, createdAt: serverTimestamp() });
+  const before = old && shared[old.id];
+  if (before && old.groupId !== share?.groupId) b.delete(sharedRef(old.groupId, old.id));
+  if (share) {
+    const { groupId, ...who } = share;
+    const { category, ...rest } = wish;
+    const copy = { ...rest, by: uid, ...who };
+    if (before && old.groupId === groupId) b.update(sharedRef(groupId, ref.id), copy);
+    else b.set(sharedRef(groupId, ref.id), { ...copy, taken: {}, createdAt: serverTimestamp() });
+  }
+  await b.commit();
+}
+export async function deleteIdea(uid, idea, shared) {
+  const b = writeBatch(db);
+  b.delete(mine(uid, "ideas", idea.id));
+  if (shared[idea.id]) b.delete(sharedRef(idea.groupId, idea.id));
+  await b.commit();
+}
+export const showIdeaTo = (s, other) => updateDoc(sharedRef(s.groupId, s.id), { visibleTo: [...s.visibleTo, other] });
+export const takeIdea = (uid, name, s, yes) =>
+  updateDoc(sharedRef(s.groupId, s.id), { [`taken.${uid}`]: yes ? name : deleteField() });
 
 // ---------- Importar la versión de pareja ----------
 export async function legacyStatus(uid) {

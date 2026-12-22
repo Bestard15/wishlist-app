@@ -10,32 +10,35 @@ export async function copy(text, msg) {
   }
 }
 
-// ID grande con copiar y compartir; sirve para personas y para grupos
+// Mandar mi lista o un grupo: WhatsApp abre su lista de contactos con el mensaje ya escrito
+export function ShareButtons({ code, message }) {
+  const url = shareUrl(code);
+  const button = "flex-1 text-sm font-extrabold rounded-bubble min-h-[48px] flex items-center justify-center px-2";
+  return (
+    <>
+      <div className="flex gap-2">
+        <a href={`https://wa.me/?text=${encodeURIComponent(`${message} ${url}`)}`} target="_blank" rel="noreferrer"
+          className={`${button} bg-primary text-white`}>Mandar por WhatsApp</a>
+        <button type="button" onClick={() => copy(url, "Enlace copiado: pégalo donde quieras 🔗")}
+          className={`${button} bg-white ring-1 ring-ink/15 text-ink/70`}>Copiar enlace</button>
+      </div>
+      {navigator.share && (
+        <button type="button" className="w-full mt-1 text-sm font-bold text-ink/60 min-h-[44px]"
+          onClick={() => navigator.share({ text: message, url }).catch(() => {})}>Con otra app</button>
+      )}
+    </>
+  );
+}
+
+export const listMessage = "Esta es mi lista de deseos en Wishy. Ábrela aquí:";
+
+// ID grande con sus botones; sirve para personas y para grupos
 export default function MyId({ code, label, help, message }) {
-  async function share() {
-    const url = shareUrl(code);
-    if (navigator.share) {
-      try {
-        await navigator.share({ text: message, url });
-      } catch {
-        // cerró el menú de compartir
-      }
-    } else copy(`${message} ${url}`, "Enlace copiado 🔗");
-  }
   return (
     <div className="bg-banana/40 rounded-bubble p-4 text-center">
       <p className="text-xs font-bold text-ink/60">{label}</p>
-      <p className="text-2xl font-extrabold tracking-widest my-1 select-all" data-testid="code">{fmtCode(code)}</p>
-      <div className="flex gap-2 mt-3">
-        <button type="button" onClick={() => copy(fmtCode(code), "ID copiado")}
-          className="flex-1 bg-white text-ink/70 text-sm font-extrabold rounded-bubble min-h-[44px]">
-          Copiar
-        </button>
-        <button type="button" onClick={share}
-          className="flex-1 bg-primary text-white text-sm font-extrabold rounded-bubble min-h-[44px]">
-          Compartir
-        </button>
-      </div>
+      <p className="text-2xl font-extrabold tracking-widest mt-1 mb-3 select-all" data-testid="code">{fmtCode(code)}</p>
+      <ShareButtons code={code} message={message} />
       {help && <p className="text-xs font-semibold text-ink/60 mt-3">{help}</p>}
     </div>
   );

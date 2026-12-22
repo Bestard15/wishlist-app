@@ -42,7 +42,7 @@ export default function AuthScreen({ invited }) {
         <h1 className="text-2xl font-extrabold mb-1">{isNew ? "Crea tu usuario" : "Entra en Wishy"}</h1>
         <p className="text-sm text-ink/60 mb-6">
           {invited && isNew
-            ? "Te han pasado una lista en Wishy. Crea tu usuario y la verás al entrar."
+            ? "Te han pasado una lista o un grupo en Wishy. Crea tu usuario y lo verás al entrar."
             : "Tu lista, las de tu gente y tus ideas para regalar."}
         </p>
         <label className={LABEL} htmlFor="usuario">Usuario</label>
@@ -51,7 +51,9 @@ export default function AuthScreen({ invited }) {
           value={name} onChange={(e) => setName(e.target.value)} />
         <label className={LABEL} htmlFor="pin">PIN de 6 cifras</label>
         <PinInput id="pin" value={pin} onChange={setPin} isNew={isNew} className="mb-4" />
-        {isNew && <p className="text-xs font-semibold text-ink/55 mb-4">Apúntalo: no hay correo para recuperarlo.</p>}
+        <p className="text-xs font-semibold text-ink/55 mb-4">
+          {isNew ? "Apúntalo y no lo compartas: no hay correo para recuperarlo." : "Este dispositivo te recordará hasta que cierres sesión."}
+        </p>
         {error && <p role="alert" className="text-sm font-bold text-primary mb-4">{error}</p>}
         <button className={PRIMARY} disabled={busy}>{busy ? "Un momento..." : isNew ? "Crear usuario" : "Entrar"}</button>
         <button type="button" className="mt-4 w-full text-sm font-bold text-ink/60 min-h-[44px]"

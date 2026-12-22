@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { seenBy } from "../audience";
+import { seenBy, shareTargets } from "../audience";
 import { normalizeUrl, WISH_EMOJIS } from "../ui";
 import AudiencePicker from "./AudiencePicker";
+import IdeaShare from "./IdeaShare";
 import Sheet, { Chip, INPUT, LABEL, PRIMARY } from "./Sheet";
 
 export default function WishModal({
-  initial, onSave, onClose, kind = "wish", occasions = [], contacts = {}, groups = [], recipients = [], personId
+  initial, onSave, onClose, kind = "wish", occasions = [], contacts = {}, groups = [], recipients = [], personId, uid
 }) {
-  const isIdea = kind === "idea";
+  // En el grupo de quien la recibe se comparte de entrada; se ve escrito y se cambia con un toque
+  const shareFor = (id) => {
+    const r = recipients.find((x) => x.id === id);
+    const g = r?.linkedUid && groups.find((x) => x.members.some((m) => m.uid === r.linkedUid));
+    return { shareGroup: g?.id || "", shareMember: undefined };
+  };
+  const firstFor = initial?.personId || personId || (kind === "idea" ? recipients[0]?.id : "") || "";
   const [form, setForm] = useState({
     title: initial?.title || "",
     url: initial?.url || "",
@@ -20,12 +27,17 @@ export default function WishModal({
     image: initial?.image || "",
     everyone: initial?.everyone ?? true,
     visibleTo: initial?.visibleTo || [],
-    groupId: initial?.groupId || "",
+    groupId: kind === "idea" ? "" : initial?.groupId || "",
     forUid: initial?.forUid || "",
     forName: initial?.forName || "",
     shared: initial?.shared || false,
-    personId: initial?.personId || personId || recipients[0]?.id || ""
+    personId: firstFor,
+    ...(initial ? { shareGroup: initial.groupId && kind === "idea" ? initial.groupId : "", shareMember: undefined } : shareFor(firstFor))
   });
+  const isIdea = kind === "idea" || !!form.personId;
+  const recipient = recipients.find((r) => r.id === form.personId);
+  const shareGroup = isIdea ? groups.find((g) => g.id === form.shareGroup) : null;
+  const unclear = !!shareGroup && shareTargets(uid, shareGroup, recipient, form.shareMember).forUid === undefined;
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const [saving, setSaving] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -62,12 +74,16 @@ export default function WishModal({
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!latest.current.title.trim() || saving) return;
+    if (!latest.current.title.trim() || saving || unclear) return;
     setSaving(true);
     // Si la foto está a punto de llegar, se espera un poco para no guardarlo sin ella
     await Promise.race([job.current, new Promise((ok) => setTimeout(ok, 4000))]);
     await new Promise((ok) => setTimeout(ok));
     const form = latest.current;
+    if (isIdea) {
+      if (!(await onSave(form, true))) setSaving(false);
+      return;
+    }
     // Si ha cambiado el público, no dejar como «ideal» a quien ya no lo ve
     const giver = contacts[form.forUid];
     const stale = form.forUid && !(giver && seenBy(form, giver));
@@ -81,11 +97,12 @@ export default function WishModal({
       onClose={onClose}
       onSubmit={handleSubmit}
     >
-      {isIdea && (
+      {(kind === "idea" || (!initial && recipients.length > 0)) && (
         <>
-          <label className={LABEL} htmlFor="para">¿Para quién?</label>
+          <label className={LABEL} htmlFor="para">¿Para quién es?</label>
           <select id="para" className={`${INPUT} mb-4`} value={form.personId}
-            onChange={(e) => set({ personId: e.target.value })}>
+            onChange={(e) => set({ personId: e.target.value, ...shareFor(e.target.value) })}>
+            {kind !== "idea" && <option value="">Para mí (mi lista)</option>}
             {recipients.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </>
@@ -161,6 +178,8 @@ export default function WishModal({
         ))}
       </div>
 
+      {isIdea && <IdeaShare uid={uid} form={form} set={set} groups={groups} recipient={recipient} />}
+
       {!isIdea && (
         <>
           <p className={LABEL}>¿Qué tipo de regalo es?</p>
@@ -189,7 +208,7 @@ export default function WishModal({
         </>
       )}
 
-      <button type="submit" disabled={saving || !form.title.trim()} className={`${PRIMARY} mt-2`}>
+      <button type="submit" disabled={saving || unclear || !form.title.trim()} className={`${PRIMARY} mt-2`}>
         {saving ? "Guardando..." : initial ? "Guardar cambios" : isIdea ? "Guardar idea" : "Añadir a mi lista"}
       </button>
     </Sheet>

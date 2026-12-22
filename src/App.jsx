@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { collection, doc, query, where } from "firebase/firestore";
+import { collection, doc, query, setDoc, where } from "firebase/firestore";
 import { clearNewName, takeNewName } from "./account";
 import { auth, db } from "./firebase";
 import {
-  createProfile, finishLegacy, legacyStatus, linkGroupMembers, mine, parseCode, purgeRemoved, run
+  createProfile, finishLegacy, legacyStatus, linkGroupMembers, linkPerson, mine, parseCode, purgeRemoved, run, saveIdea, syncMyName
 } from "./data";
-import { useConfirmedList, useDocData, useFriendWishes, useGroups, useList, useProfiles } from "./hooks";
+import { recipientsOf, shareTargets } from "./audience";
+import { useConfirmedList, useDocData, useFriendWishes, useGroupIdeas, useGroups, useList, useProfiles } from "./hooks";
 import { isDark, toggleTheme } from "./theme";
 import { nearestOccasion } from "./ui";
 import AuthScreen from "./components/AuthScreen";
 import Avatar from "./components/Avatar";
 import GiftsTab from "./components/GiftsTab";
+import Help, { Intro } from "./components/Help";
 import HistoryModal from "./components/HistoryModal";
 import MigrateModal from "./components/MigrateModal";
 import MyWishlist from "./components/MyWishlist";
@@ -32,7 +34,11 @@ const takeInvite = () => sessionStorage.getItem("invite");
 
 export default function App() {
   const [user, setUser] = useState(undefined);
-  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  // Firebase guarda la sesión en el dispositivo; se pide además al navegador que no la borre por falta de uso
+  useEffect(() => onAuthStateChanged(auth, (u) => {
+    setUser(u);
+    if (u) navigator.storage?.persist?.().catch(() => {});
+  }), []);
   return (
     <>
       <Toasts />
@@ -108,6 +114,9 @@ function Home({ uid, profile }) {
   const people = useList(() => mine(uid, "people"), [uid]);
   const ideas = useList(() => mine(uid, "ideas"), [uid]);
   const gifts = useList(() => mine(uid, "gifts"), [uid]);
+  const shared = useGroupIdeas(uid, groups);
+  const [introSeen, setIntroSeen] = useState(false);
+  const ui = useDocData(() => mine(uid, "private", "ui"), [uid]);
   const sizes = useDocData(() => doc(db, "sizes", uid), [uid]);
   const profiles = useProfiles([...(viewers || []).map((l) => l.viewer), ...(following || []).map((l) => l.owner)]);
 
@@ -158,6 +167,11 @@ function Home({ uid, profile }) {
         .finally(() => pairs.forEach(([o, v, g]) => linking.current.delete(`${o}_${v}_${g}`)));
   }, [groups, groupsReady, viewers, following]);
 
+  // Si cambio de nombre mientras entro en un grupo, el grupo se quedaba con el antiguo
+  useEffect(() => {
+    syncMyName(uid, profile, groups).catch(console.error);
+  }, [groups, profile.name, profile.avatar]);
+
   useEffect(() => {
     legacyStatus(uid).then(setLegacy).catch(console.error);
     finishLegacy(uid, profile.name).catch(console.error);
@@ -189,6 +203,27 @@ function Home({ uid, profile }) {
   );
   const newsTotal = Object.values(news).reduce((a, b) => a + b, 0);
 
+  const recipients = useMemo(() => recipientsOf(people || [], contacts), [people, contacts]);
+  const sharedIdeas = (ideas || []).filter((i) => shared[i.id]);
+  // Guarda una idea para otra persona y, si se comparte, decide quién la ve
+  function saveGiftIdea(item, f) {
+    const r = recipients.find((x) => x.id === f.personId);
+    const g = groups.find((x) => x.id === f.shareGroup);
+    const { asked, forUid, viewers } = shareTargets(uid, g, r, f.shareMember);
+    const share = g && forUid !== undefined
+      ? { groupId: g.id, byName: profile.name, forUid, forName: r.name, visibleTo: viewers.map((m) => m.uid) }
+      : null;
+    return run(async () => {
+      if (asked && forUid) await linkPerson(uid, r.id, { linkedUid: forUid }, ideas, shared);
+      await saveIdea(uid, item, f, share, shared);
+    }, `Idea para ${r.name} guardada en Regalar 🤫`);
+  }
+  const endIntro = () => {
+    setSheet(null);
+    setIntroSeen(true);
+    if (!ui?.intro) run(() => setDoc(mine(uid, "private", "ui"), { intro: true }));
+  };
+
   const next = occasions.length ? nearestOccasion(occasions) : null;
   const canImport = legacy?.available || (legacy?.me && legacy.imported === false);
   const pill =
@@ -213,7 +248,8 @@ function Home({ uid, profile }) {
         <div className="flex justify-center gap-2 flex-wrap mt-2.5">
           <button onClick={() => setSheet("occasions")} className={pill}>Ocasiones</button>
           <button onClick={() => setSheet("history")} className={pill}>Historial</button>
-          <button onClick={toggleTheme} className={pill}>{dark ? "Modo día" : "Modo noche"}</button>
+          <button onClick={toggleTheme} aria-label={dark ? "Modo día" : "Modo noche"} className={pill}>{dark ? "☀️" : "🌙"}</button>
+          <button onClick={() => setSheet("help")} className={pill}>Ayuda</button>
         </div>
         {next && (
           <p className="mt-2 text-xs font-extrabold text-ink/55">
@@ -243,20 +279,26 @@ function Home({ uid, profile }) {
       <main key={tab} className="px-4 animate-fadeSlide">
         {tab === "mine" && (
           <MyWishlist uid={uid} items={wishes} occasions={occasions} contacts={contacts} groups={groups}
+            recipients={recipients} onSaveIdea={saveGiftIdea} onShare={() => setTab("people")}
             onImport={canImport ? () => setSheet("migrate") : null} />
         )}
         {tab === "people" && (
           <PeopleTab uid={uid} profile={profile} contacts={contacts} groups={groups} friendWishes={friendWishes}
-            news={news} onSeen={markSeen} myWishes={wishes} open={open} setOpen={(id) => { if (open) markSeen(open); setOpen(id); }} />
+            news={news} onSeen={markSeen} myWishes={wishes} sharedIdeas={sharedIdeas} open={open} setOpen={(id) => { if (open) markSeen(open); setOpen(id); }} />
         )}
         {tab === "gifts" && (
-          <GiftsTab uid={uid} people={people} ideas={ideas} gifts={gifts} contacts={contacts} friendWishes={friendWishes} />
+          <GiftsTab uid={uid} myName={profile.name} recipients={recipients} groups={groups} shared={shared} onSaveIdea={saveGiftIdea} people={people} ideas={ideas} gifts={gifts} contacts={contacts} friendWishes={friendWishes} />
         )}
       </main>
 
       {sheet === "profile" && (
         <ProfileModal uid={uid} profile={profile} sizes={sizes} groups={groups}
           onImport={canImport ? () => setSheet("migrate") : null} onPin={() => setSheet("pin")} onClose={() => setSheet(null)} />
+      )}
+      {(sheet === "intro" || (ui === null && !introSeen && !invite && !sheet)) && <Intro code={profile.code} onDone={endIntro} />}
+      {sheet === "help" && (
+        <Help code={profile.code} onIntro={() => setSheet("intro")} onClose={() => setSheet(null)}
+          go={(t) => { setSheet(null); setOpen(null); setTab(t); }} />
       )}
       {sheet === "pin" && <PinModal onClose={() => setSheet(null)} />}
       {sheet === "occasions" && <OccasionsModal uid={uid} occasions={occasions} onClose={() => setSheet(null)} />}

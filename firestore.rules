@@ -4,11 +4,13 @@ rules_version = '2';
 //  users/{uid}/wishes        deseos; cada uno dice quién lo ve
 //  users/{uid}/reservations  quién regala qué; el dueño de la lista NO puede leerlo
 //  users/{uid}/{ideas,people,gifts,groups,occasions}  solo de {uid}
+//  groups/{g}/ideas          ideas para regalar compartidas; quien la recibe NO puede leerla
 //  links/{dueño_visor}       permiso para ver la lista general de alguien
 //  codes/{código}            ID de una persona o de un grupo
 //  items, ideas, occasions, meta  versión antigua de pareja: solo lectura, para importar
 service cloud.firestore {
   match /databases/{database}/documents {
+    function link(u) { return u is string && u.size() <= 2000 && (u == '' || u.matches('^https?://.*')); }
     function signed() { return request.auth != null; }
     function me() { return request.auth.uid; }
     function data() { return request.resource.data; }
@@ -128,6 +130,35 @@ service cloud.firestore {
       }
     }
 
+    // Ideas compartidas en un grupo. Solo las lee quien esté en «visibleTo», y quien recibe el regalo
+    // no puede estar. Quien entra después no ve las anteriores hasta que el autor se las enseñe:
+    // podría ser justo la persona a la que van dirigidas.
+    match /groups/{g}/ideas/{i} {
+      function sees() { return member(g, me()) && me() in resource.data.visibleTo; }
+      function ideaOk() {
+        return data().keys().hasOnly(['title', 'url', 'note', 'price', 'emoji', 'priority', 'image',
+            'by', 'byName', 'forUid', 'forName', 'visibleTo', 'taken', 'createdAt'])
+          && data().title is string && data().title.size() > 0 && data().title.size() <= 200
+          && data().note is string && data().note.size() <= 500
+          && link(data().url) && link(data().image)
+          && data().by == me()
+          && data().byName is string && data().byName.size() <= 40
+          && data().forName is string && data().forName.size() <= 40
+          && data().visibleTo is list && data().visibleTo.size() <= 50 && me() in data().visibleTo
+          && data().forUid is string && !(data().forUid in data().visibleTo);
+      }
+      function onlyMyTake() {
+        return data().taken.diff(resource.data.taken).affectedKeys().hasOnly([me()])
+          && (!(me() in data().taken) || (data().taken[me()] is string && data().taken[me()].size() <= 40));
+      }
+      allow read: if signed() && sees();
+      allow create: if signed() && member(g, me()) && ideaOk() && data().taken.size() == 0;
+      allow update: if signed() && sees() && onlyMyTake()
+        && ((resource.data.by == me() && ideaOk())
+          || data().diff(resource.data).affectedKeys().hasOnly(['taken']));
+      allow delete: if signed() && resource.data.by == me();
+    }
+
     // ---- Lo de cada persona ----
     match /users/{owner} {
       function isOwner() { return signed() && owner == me(); }
@@ -136,7 +167,6 @@ service cloud.firestore {
         return (linked(owner, me()) && (w.everyone == true || me() in w.visibleTo))
           || (w.groupId != '' && member(w.groupId, me()) && member(w.groupId, owner));
       }
-      function link(u) { return u is string && u.size() <= 2000 && (u == '' || u.matches('^https?://.*')); }
       function wishOk() {
         return data().keys().hasOnly(['title', 'url', 'note', 'price', 'emoji', 'priority', 'category',
             'image', 'occasion', 'everyone', 'visibleTo', 'groupId', 'forUid', 'forName', 'shared',

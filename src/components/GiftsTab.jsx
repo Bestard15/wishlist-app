@@ -1,23 +1,26 @@
-import { useEffect, useState } from "react";
-import { deleteDoc, updateDoc } from "firebase/firestore";
-import { deletePerson, mine, release, run, saveIdea, savePerson, updateGift } from "../data";
+import { Fragment, useEffect, useState } from "react";
+import { updateDoc } from "firebase/firestore";
+import { samePerson } from "../audience";
+import { deleteIdea, deletePerson, linkPerson, mine, release, run, updateGift } from "../data";
 import { fmtPrice, hostnameOf } from "../ui";
 import Avatar from "./Avatar";
+import { GroupIdea, MyShare } from "./GroupIdeas";
 import { AddButton, SkeletonCard } from "./MyWishlist";
 import { Confirm } from "./PeopleTab";
 import Sheet, { INPUT, LABEL, PRIMARY } from "./Sheet";
 import WishCard from "./WishCard";
 import WishModal from "./WishModal";
 
-function PersonForm({ uid, person, ideas, contacts, onClose }) {
+function PersonForm({ uid, person, allIdeas, shared, contacts, onClose }) {
   const [f, setF] = useState({ name: person?.name || "", notes: person?.notes || "", linkedUid: person?.linkedUid || "" });
   const [busy, setBusy] = useState(false);
   const linkable = Object.values(contacts);
+  const ideas = person ? allIdeas.filter((i) => i.personId === person.id) : [];
   return (
     <Sheet title={person ? person.name : "¿Para quién?"} onClose={onClose} onSubmit={async (e) => {
       e.preventDefault();
       setBusy(true);
-      const ok = await run(() => savePerson(uid, person?.id, { ...f, name: f.name.trim() }), "Guardado");
+      const ok = await run(() => linkPerson(uid, person?.id, { ...f, name: f.name.trim() }, allIdeas, shared), "Guardado");
       setBusy(false);
       if (ok) onClose();
     }}>
@@ -30,7 +33,7 @@ function PersonForm({ uid, person, ideas, contacts, onClose }) {
         value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
       {linkable.length > 0 && (
         <>
-          <label className={LABEL} htmlFor="pcuenta">Su cuenta</label>
+          <label className={LABEL} htmlFor="pcuenta">Su usuario en Wishy</label>
           <select id="pcuenta" className={`${INPUT} mb-5`} value={f.linkedUid} onChange={(e) => setF({ ...f, linkedUid: e.target.value })}>
             <option value="">Sin vincular</option>
             {linkable.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}
@@ -41,7 +44,7 @@ function PersonForm({ uid, person, ideas, contacts, onClose }) {
       {person && (
         <div className="mt-3 flex">
           <Confirm sure={ideas.length ? `Borrar con sus ${ideas.length} ideas` : "Sí, borrar"}
-            onConfirm={async () => (await run(() => deletePerson(uid, person.id, ideas), "Borrado")) && onClose()}>
+            onConfirm={async () => (await run(() => deletePerson(uid, person.id, ideas, shared), "Borrado")) && onClose()}>
             Borrar esta ficha
           </Confirm>
         </div>
@@ -87,21 +90,27 @@ function Gift({ uid, gift, state }) {
   );
 }
 
-export default function GiftsTab({ uid, people, ideas, gifts, contacts, friendWishes }) {
+export default function GiftsTab({
+  uid, myName, people, recipients: base, ideas, gifts, contacts, friendWishes, groups, shared, onSaveIdea
+}) {
   const [modal, setModal] = useState(null); // {item?, personId?}
   const [form, setForm] = useState(null); // {person?}
   if (!people || !ideas || !gifts) return <div className="max-w-2xl mx-auto"><SkeletonCard /></div>;
 
-  // Fichas mías + gente conectada que todavía no tiene ficha
-  const linked = new Set(people.map((p) => p.linkedUid).filter(Boolean));
-  const recipients = [
-    ...people.map((p) => ({ ...p, card: p, avatar: contacts[p.linkedUid]?.avatar || p.emoji })),
-    ...Object.values(contacts).filter((c) => !linked.has(c.uid)).map((c) => ({ id: c.uid, name: c.name, avatar: c.avatar, linkedUid: c.uid }))
-  ].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const recipients = [...base];
   const known = new Set(recipients.map((r) => r.id));
   const knownUids = new Set(recipients.map((r) => r.linkedUid));
   const orphans = { ideas: ideas.filter((i) => !known.has(i.personId)), gifts: gifts.filter((g) => !knownUids.has(g.owner)) };
   if (orphans.ideas.length || orphans.gifts.length) recipients.push({ id: "", name: "Sin asignar", ...orphans });
+
+  // Ideas de otras personas del grupo, debajo de quien las recibe
+  const theirs = Object.values(shared).filter((s) => s.by !== uid);
+  const belongs = (s, r) => (s.forUid ? r.linkedUid === s.forUid : !r.linkedUid && samePerson(r.name, s.forName));
+  for (const s of theirs)
+    if (!recipients.some((r) => belongs(s, r))) recipients.push({ id: "", key: `g-${s.id}`, name: s.forName, linkedUid: s.forUid, ideas: [], gifts: [] });
+  const twin = (r) => r.card && !r.linkedUid && base.find((x) => !x.card && samePerson(x.name, r.name));
+  const linkCard = (r, other) =>
+    run(() => linkPerson(uid, r.id, { linkedUid: other }, ideas, shared), "Hecho: no verá sus regalos 🤫");
 
   const giftState = (g) => {
     const list = friendWishes[g.owner];
@@ -112,7 +121,7 @@ export default function GiftsTab({ uid, people, ideas, gifts, contacts, friendWi
   const addIdea = (personId) => (recipients.some((r) => r.id) ? setModal({ personId }) : setForm({}));
 
   async function save(f) {
-    const ok = await run(() => saveIdea(uid, modal.item?.id, f), "Idea guardada");
+    const ok = await onSaveIdea(modal.item, f);
     if (ok) setModal(null);
     return ok;
   }
@@ -120,7 +129,7 @@ export default function GiftsTab({ uid, people, ideas, gifts, contacts, friendWi
   return (
     <div className="max-w-2xl mx-auto">
       <div className="flex items-center justify-between gap-3 mb-4">
-        <p className="text-sm font-semibold text-ink/60">Lo que has pillado y tus ideas. Solo lo ves tú.</p>
+        <p className="text-sm font-semibold text-ink/60">Lo que vas a regalar. Quien lo recibe no lo ve.</p>
         <button onClick={() => setForm({})} className="shrink-0 text-sm font-extrabold text-ink/70 bg-white/80 rounded-full px-4 min-h-[44px]">Añadir persona</button>
       </div>
       {recipients.length === 0 && (
@@ -137,7 +146,7 @@ export default function GiftsTab({ uid, people, ideas, gifts, contacts, friendWi
             .sort((a, b) => !!a.done - !!b.done || (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity));
           const spend = [...myGifts, ...myIdeas.filter((i) => i.done)].reduce((s, x) => s + (x.price || 0), 0);
           return (
-            <section key={r.id || "sin"} aria-label={r.name}>
+            <section key={r.id || r.key || "sin"} aria-label={r.name}>
               <div className="flex items-center gap-3 mb-2">
                 <Avatar name={r.name} avatar={r.avatar} />
                 <button className="flex-1 min-w-0 text-left min-h-[44px]" disabled={!r.id}
@@ -149,15 +158,31 @@ export default function GiftsTab({ uid, people, ideas, gifts, contacts, friendWi
                 </button>
                 {r.id && <button onClick={() => addIdea(r.id)} className="text-sm font-extrabold text-ink/70 bg-white/80 rounded-full px-4 min-h-[44px]">＋ Idea</button>}
               </div>
+              {twin(r) && (
+                <div className="bg-banana/40 rounded-bubble p-4 mb-3">
+                  <p className="text-sm font-bold mb-2">Hay alguien en Wishy que también se llama {r.name}. ¿Es la misma persona?</p>
+                  <button onClick={() => linkCard(r, twin(r).id)} className="bg-white text-ink/70 text-sm font-extrabold rounded-bubble px-4 min-h-[44px]">Sí, unir las dos</button>
+                </div>
+              )}
               <div className="flex flex-col gap-3">
                 {myGifts.map((g) => <Gift key={g.id} uid={uid} gift={g} state={giftState(g)} />)}
-                {myIdeas.map((idea) => (
-                  <WishCard key={idea.id} item={{ ...idea, category: null }} mode="idea"
+                {myIdeas.map((idea) => {
+                  const mirror = shared[idea.id];
+                  const group = mirror && groups.find((g) => g.id === mirror.groupId);
+                  return (<Fragment key={idea.id}>
+                  <WishCard item={{ ...idea, category: null }} mode="idea"
                     onEdit={() => setModal({ item: idea })}
-                    onDelete={() => run(() => deleteDoc(mine(uid, "ideas", idea.id)), "Idea eliminada 🗑️")}
+                    onDelete={() => run(() => deleteIdea(uid, idea, shared), "Idea eliminada 🗑️")}
                     onToggleDone={() => run(() => updateDoc(mine(uid, "ideas", idea.id), { done: !idea.done }), idea.done ? "Recuperada 💡" : "¡Regalada! 🥳")} />
+                  {group && !idea.done && (
+                    <MyShare uid={uid} myName={myName} shared={mirror} group={group} onIsRecipient={(other) => linkCard(r, other)} />
+                  )}
+                  </Fragment>);
+                })}
+                {theirs.filter((s) => belongs(s, r)).map((s) => (
+                  <GroupIdea key={s.id} uid={uid} myName={myName} idea={s} group={groups.find((g) => g.id === s.groupId)} />
                 ))}
-                {!myGifts.length && !myIdeas.length && <p className="text-sm font-semibold text-ink/50 px-1">Nada apuntado todavía.</p>}
+                {!myGifts.length && !myIdeas.length && !theirs.some((s) => belongs(s, r)) && <p className="text-sm font-semibold text-ink/50 px-1">Nada apuntado todavía.</p>}
               </div>
             </section>
           );
@@ -165,12 +190,11 @@ export default function GiftsTab({ uid, people, ideas, gifts, contacts, friendWi
       </div>
       <AddButton label="Añadir idea" onClick={() => addIdea()} />
       {modal && (
-        <WishModal kind="idea" initial={modal.item} personId={modal.personId} recipients={recipients.filter((r) => r.id)}
+        <WishModal kind="idea" uid={uid} groups={groups} initial={modal.item} personId={modal.personId} recipients={recipients.filter((r) => r.id)}
           onSave={save} onClose={() => setModal(null)} />
       )}
       {form && (
-        <PersonForm uid={uid} person={form.person} contacts={contacts} onClose={() => setForm(null)}
-          ideas={form.person ? ideas.filter((i) => i.personId === form.person.id) : []} />
+        <PersonForm uid={uid} shared={shared} person={form.person} contacts={contacts} onClose={() => setForm(null)} allIdeas={ideas} />
       )}
     </div>
   );

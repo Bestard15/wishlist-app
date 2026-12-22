@@ -32,7 +32,7 @@ export function AddButton({ label, onClick }) {
   );
 }
 
-export default function MyWishlist({ uid, items, occasions, contacts, groups, onImport }) {
+export default function MyWishlist({ uid, items, occasions, contacts, groups, onImport, recipients, onSaveIdea, onShare }) {
   const [modal, setModal] = useState(null); // null | { item? }
   const [reviewing, setReviewing] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -40,7 +40,12 @@ export default function MyWishlist({ uid, items, occasions, contacts, groups, on
   const [sort, setSort] = useState("recent");
   const [as, setAs] = useState("");
 
-  async function save(form) {
+  async function save(form, isIdea) {
+    if (isIdea) {
+      const saved = await onSaveIdea(null, form);
+      if (saved) setModal(null);
+      return saved;
+    }
     const ok = await run(
       () => saveWish(uid, modal.item?.id, form),
       modal.item ? "Deseo actualizado 💫" : "¡Deseo apuntado! ✨"
@@ -101,6 +106,12 @@ export default function MyWishlist({ uid, items, occasions, contacts, groups, on
               </select>
             )}
           </div>
+          {people.length === 0 && (
+            <div className="bg-banana/40 rounded-bubble p-4 mb-4 flex flex-wrap items-center gap-3">
+              <p className="flex-1 min-w-[10rem] text-sm font-extrabold">Todavía no ve tu lista nadie.</p>
+              <button onClick={onShare} className="bg-white text-ink/70 text-sm font-extrabold rounded-bubble px-4 min-h-[44px]">Enviarla</button>
+            </div>
+          )}
           <p className="text-center text-xs font-bold text-ink/55 mb-4" data-testid="count">
             {lens && `${lens.name} ve `}
             {visible.length} {visible.length === 1 ? "deseo" : "deseos"}
@@ -124,7 +135,7 @@ export default function MyWishlist({ uid, items, occasions, contacts, groups, on
         </>
       )}
       {modal && (
-        <WishModal initial={modal.item} occasions={occasions} contacts={contacts} groups={groups}
+        <WishModal uid={uid} recipients={recipients} initial={modal.item} occasions={occasions} contacts={contacts} groups={groups}
           onSave={save} onClose={() => setModal(null)} />
       )}
       {reviewing && (

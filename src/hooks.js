@@ -3,6 +3,10 @@ import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "./firebase";
 import { mine } from "./data";
 
+const failed = (what, set, empty) => (e) => {
+  console.error(`No se pudo leer ${what}: ${e.code}`);
+  set(empty);
+};
 const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
 // null mientras carga; [] si no hay nada o no hay permiso
@@ -10,7 +14,7 @@ export function useList(make, deps) {
   const [list, setList] = useState(null);
   useEffect(() => {
     setList(null);
-    return onSnapshot(make(), (s) => setList(rows(s)), () => setList([]));
+    return onSnapshot(make(), (s) => setList(rows(s)), failed("una lista", setList, []));
   }, deps);
   return list;
 }
@@ -24,7 +28,7 @@ export function useConfirmedList(make, deps) {
       make(),
       { includeMetadataChanges: true },
       (s) => setList(s.docs.filter((d) => !d.metadata.hasPendingWrites).map((d) => ({ id: d.id, ...d.data() }))),
-      () => setList([])
+      failed("los permisos", setList, [])
     );
   }, deps);
   return list;
@@ -33,7 +37,7 @@ export function useDocData(make, deps) {
   const [data, setData] = useState(undefined);
   useEffect(() => {
     setData(undefined);
-    return onSnapshot(make(), (s) => setData(s.exists() ? s.data() : null), () => setData(null));
+    return onSnapshot(make(), (s) => setData(s.exists() ? s.data() : null), failed("una ficha", setData, null));
   }, deps);
   return data;
 }
@@ -69,13 +73,13 @@ export function useGroups(uid) {
   const pointers = useConfirmedList(() => mine(uid, "groups"), [uid]);
   const ids = (pointers || []).map((p) => p.id);
   const docs = useMany(ids, (id, set) =>
-    onSnapshot(doc(db, "groups", id), (s) => set(s.exists() ? { id, ...s.data() } : false), () => set(false))
+    onSnapshot(doc(db, "groups", id), (s) => set(s.exists() ? { id, ...s.data() } : false), failed("un grupo", set, false))
   );
   const members = useMany(ids, (id, set) =>
     onSnapshot(
       collection(db, "groups", id, "members"),
       (s) => set(s.docs.map((d) => ({ uid: d.id, ...d.data() }))),
-      () => set([])
+      failed("los miembros", set, [])
     )
   );
   return useMemo(() => {
@@ -85,6 +89,18 @@ export function useGroups(uid) {
       .map((id) => ({ ...docs[id], members: members[id] }));
     return { list, ready };
   }, [pointers, docs, members]);
+}
+
+// Ideas compartidas en mis grupos, por id. Las que son para mí no llegan: el servidor no las da.
+export function useGroupIdeas(uid, groups) {
+  const byGroup = useMany(groups.map((g) => g.id), (g, set) =>
+    onSnapshot(
+      query(collection(db, "groups", g, "ideas"), where("visibleTo", "array-contains", uid)),
+      (s) => set(rows(s).map((i) => ({ ...i, groupId: g }))),
+      failed("las ideas del grupo", set, [])
+    )
+  );
+  return useMemo(() => Object.fromEntries(Object.values(byGroup).flat().map((i) => [i.id, i])), [byGroup]);
 }
 
 export function useProfiles(uids) {
@@ -107,7 +123,7 @@ export function useFriendWishes(me, friends) {
         : kind === "yo"
           ? where("visibleTo", "array-contains", me)
           : where("groupId", "==", gid);
-    return onSnapshot(query(mine(owner, "wishes"), by), (s) => set(rows(s)), () => set([]));
+    return onSnapshot(query(mine(owner, "wishes"), by), (s) => set(rows(s)), failed(`deseos (${kind})`, set, []));
   });
   return useMemo(() => {
     const out = {};

@@ -224,6 +224,81 @@ describe("IDs, permisos y grupos", () => {
   });
 });
 
+describe("ideas compartidas en un grupo", () => {
+  const idea = (o = {}) => ({
+    title: "Pañuelo", url: "", note: "", image: "", emoji: "x", price: 20, priority: 2,
+    by: "juan", byName: "Juan", forUid: "ana", forName: "Ana", visibleTo: ["juan", "papa"], taken: {}, ...o
+  });
+  const ref = (uid, id = "i") => doc(db(uid), "groups/fam/ideas", id);
+  const list = (uid, ...w) => getDocs(query(collection(db(uid), "groups/fam/ideas"), ...w));
+  beforeEach(() => admin((d) => setDoc(doc(d, "groups/fam/members/ana"), { name: "Ana", avatar: "", code: CG })));
+
+  it("la ve el grupo menos quien la recibe, que no la encuentra de ninguna forma", async () => {
+    await si(setDoc(ref("juan"), idea()));
+    await si(getDoc(ref("papa")));
+    await si(list("papa", where("visibleTo", "array-contains", "papa")));
+    await no(getDoc(ref("ana")));
+    await no(list("ana"));
+    await no(list("ana", where("forUid", "==", "ana")));
+    await no(list("ana", where("by", "==", "juan")));
+    await no(list("ana", where("visibleTo", "array-contains", "juan")));
+    await no(getDocs(collectionGroup(db("ana"), "ideas")));
+    await no(getDoc(doc(db("ana"), "users/juan/ideas/i")));
+    await no(updateDoc(ref("ana"), { visibleTo: ["juan", "papa", "ana"] }));
+    await no(updateDoc(ref("ana"), { "taken.ana": "Ana" }));
+    await no(deleteDoc(ref("ana")));
+    await no(getDoc(ref("extra")));
+  });
+  it("ni por error se puede guardar visible para quien la recibe, ni hacerse pasar por otro", async () => {
+    await no(setDoc(ref("juan"), idea({ visibleTo: ["juan", "papa", "ana"] })));
+    await no(setDoc(ref("papa"), idea()));
+    await no(setDoc(ref("extra"), idea({ by: "extra", visibleTo: ["extra"] })));
+    await no(setDoc(ref("juan"), idea({ taken: { papa: "Papá" } })));
+    await si(setDoc(ref("juan"), idea()));
+    await no(updateDoc(ref("juan"), { visibleTo: ["juan", "papa", "ana"] }));
+  });
+  it("quien entra después no ve las anteriores hasta que se las enseñan", async () => {
+    await si(setDoc(ref("juan"), idea({ forUid: "", forName: "Mamá", visibleTo: ["juan", "papa", "ana"] })));
+    await admin((d) => setDoc(doc(d, "groups/fam/members/extra"), { name: "Mamá", avatar: "", code: CG }));
+    await no(getDoc(ref("extra")));
+    await si(updateDoc(ref("juan"), { forUid: "extra" }));
+    await no(updateDoc(ref("juan"), { visibleTo: ["juan", "papa", "ana", "extra"] }));
+  });
+  it("«lo compro yo»: cada uno marca lo suyo y no toca lo demás", async () => {
+    await si(setDoc(ref("juan"), idea()));
+    await si(updateDoc(ref("papa"), { "taken.papa": "Papá" }));
+    await no(updateDoc(ref("papa"), { "taken.juan": "Juan" }));
+    await no(updateDoc(ref("papa"), { title: "Otra" }));
+    await no(updateDoc(ref("juan"), { taken: {} }));
+    await si(updateDoc(ref("juan"), { title: "Otra" }));
+    await si(updateDoc(ref("papa"), { "taken.papa": deleteField() }));
+    await no(deleteDoc(ref("papa")));
+    await si(deleteDoc(ref("juan")));
+  });
+  it("al salir del grupo dejo de verlas", async () => {
+    await si(setDoc(ref("juan"), idea()));
+    await si(deleteDoc(doc(db("papa"), "groups/fam/members/papa")));
+    await no(getDoc(ref("papa")));
+  });
+});
+
+describe("cada sesión solo abre lo suyo", () => {
+  it("nadie lee ni escribe en la cuenta de otra persona, ni siquiera quien ve su lista", async () => {
+    for (const col of ["ideas", "people", "gifts", "groups", "occasions", "private"]) {
+      await admin((d) => setDoc(doc(d, `users/juan/${col}/x`), { a: 1 }));
+      for (const u of ["reyes", "papa", "extra"]) {
+        await no(getDoc(doc(db(u), `users/juan/${col}/x`)));
+        await no(getDocs(collection(db(u), `users/juan/${col}`)));
+        await no(setDoc(doc(db(u), `users/juan/${col}/x`), { a: 2 }));
+      }
+      await si(getDoc(doc(db("juan"), `users/juan/${col}/x`)));
+    }
+    await no(setDoc(doc(db("reyes"), "users/juan/wishes/nuevo"), wish()));
+    await no(updateDoc(doc(db("reyes"), "profiles/juan"), { name: "Z" }));
+    await no(setDoc(doc(db("reyes"), "sizes/juan"), { ropa: "Z" }));
+  });
+});
+
 describe("importar la versión antigua", () => {
   beforeEach(() =>
     admin(async (d) => {

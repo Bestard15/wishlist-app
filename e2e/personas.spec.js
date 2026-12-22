@@ -30,6 +30,7 @@ async function rename(p, name) {
 async function person(browser, name, path = "/") {
   const ctx = await browser.newContext({ reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
+  if (process.env.VER) p.on("console", (m) => m.type() === "error" && console.log(name, "CONSOLA:", m.text().slice(0, 300)));
   p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
   await p.goto(path);
   const create = p.getByRole("button", { name: "Crear usuario", exact: true });
@@ -37,7 +38,10 @@ async function person(browser, name, path = "/") {
   await p.getByLabel("Usuario").fill(`${name} ${run}`);
   await p.getByLabel(/PIN/).fill("482913");
   await create.click();
-  if (path === "/") await rename(p, name);
+  if (path === "/") {
+    await sheet(p).getByRole("button", { name: "Saltar" }).click();
+    await rename(p, name);
+  }
   await expect(p.getByRole("button", { name: "Mi lista", exact: true })).toBeVisible();
   return p;
 }
@@ -126,8 +130,8 @@ test("IDs, grupo familiar, público de cada deseo y reservas", async ({ browser 
   const gid = (await sheet(juan).getByTestId("code").innerText()).replace("-", "");
   await shot(juan, "grupo");
   const papa = await person(browser, "Papá", `/?id=${gid}`);
-  await papa.getByRole("button", { name: "Buscar" }).click();
   await papa.getByRole("button", { name: "Entrar en el grupo" }).click();
+  await sheet(papa).getByRole("button", { name: "Saltar" }).click();
   await expect(papa.getByRole("button", { name: /Juan.*deseos/ })).toBeVisible();
   await rename(papa, "Papá");
   await sheet(juan).getByRole("button", { name: "Cerrar" }).click();
@@ -191,6 +195,7 @@ test("IDs, grupo familiar, público de cada deseo y reservas", async ({ browser 
   await juan.getByRole("button", { name: "Guardar" }).click();
   await juan.getByRole("region", { name: "Papá" }).getByRole("button", { name: "＋ Idea" }).click();
   await juan.getByLabel("¿Qué es?").fill("Tazas Nespresso");
+  await expect(juan.getByTestId("ideashare")).toContainText("De momento no hay nadie más");
   await juan.getByRole("button", { name: "Guardar idea" }).click();
   await expect(juan.getByRole("region", { name: "Papá" })).toContainText("Tazas Nespresso");
   await expect(juan.getByRole("region", { name: "Mamá" })).toBeVisible();
@@ -287,4 +292,132 @@ test("usuario y PIN: entrar, PIN malo o flojo, usuario repetido y cambio de PIN"
   await p.getByRole("button", { name: "Crear usuario" }).click();
   await expect(p.getByRole("alert")).toContainText("ya existe");
   expect(errors).toEqual([]);
+});
+
+test("familia: las ideas las ve el grupo menos quien las recibe, y quien entra tarde tampoco", async ({ browser }) => {
+  const juan = await person(browser, "Juan");
+  // Ficha apuntada antes de que su madre tenga cuenta
+  await tab(juan, "Regalar");
+  await juan.getByRole("button", { name: "Añadir persona" }).click();
+  await juan.getByLabel("Nombre").fill("Mamá");
+  await juan.getByRole("button", { name: "Guardar" }).click();
+  await tab(juan, "Personas");
+  await juan.getByRole("button", { name: "Crear grupo" }).click();
+  await juan.getByLabel("Nombre").fill("Familia");
+  await sheet(juan).getByRole("button", { name: "Crear grupo" }).click();
+  const gid = (await sheet(juan).getByTestId("code").innerText()).replace("-", "");
+  await expect(sheet(juan).getByRole("link", { name: "Mandar por WhatsApp" })).toHaveAttribute("href", new RegExp(`wa\\.me/\\?text=.*${gid}`));
+  await sheet(juan).getByRole("button", { name: "Cerrar" }).click();
+  const join = async (name, as) => {
+    const p = await person(browser, name, `/?id=${gid}`);
+    await p.getByRole("button", { name: "Entrar en el grupo" }).click();
+    await sheet(p).getByRole("button", { name: "Saltar" }).click();
+    await rename(p, name);
+    return p;
+  };
+  const [aina, papa] = await Promise.all([join("Aina"), join("Papá")]);
+  await expect(juan.getByRole("button", { name: /Aina.*deseos/ })).toBeVisible();
+  await expect(juan.getByRole("button", { name: /Papá.*deseos/ })).toBeVisible();
+
+  // Desde «Mi lista»: para Aina, sin que ella la vea
+  const idea = async (p, title, who) => {
+    await tab(p, "Mi lista");
+    await p.getByRole("button", { name: /Añadir (un )?deseo/ }).click();
+    await p.getByLabel("¿Para quién es?").selectOption({ label: who });
+    await p.getByLabel("¿Qué es?").fill(title);
+  };
+  await idea(juan, "Pendientes", "Aina");
+  await expect(juan.getByTestId("ideashare")).toContainText("La verá Papá. Aina no, ni sabrá que existe.");
+  await shot(juan, "ideagrupo");
+  await juan.getByRole("button", { name: "Guardar idea" }).click();
+  await expect(sheet(juan)).toHaveCount(0);
+
+  // Para mamá, que aún no está: hay que decir quién es antes de compartirla
+  await idea(juan, "Abrigo", "Mamá");
+  await sheet(juan).getByTestId("ideashare").getByRole("button", { name: /Familia/ }).click();
+  await expect(juan.getByRole("button", { name: "Guardar idea" })).toBeDisabled();
+  await juan.getByTestId("whois").getByRole("button", { name: "No está" }).click();
+  await expect(juan.getByTestId("ideashare")).toContainText("La verán");
+  await juan.getByRole("button", { name: "Guardar idea" }).click();
+  await expect(sheet(juan)).toHaveCount(0);
+
+  await tab(papa, "Regalar");
+  await expect(papa.getByRole("region", { name: "Aina" })).toContainText("Pendientes");
+  await papa.getByRole("region", { name: "Aina" }).getByRole("button", { name: "Lo compro yo" }).click();
+  await tab(juan, "Regalar");
+  await expect(juan.getByRole("region", { name: "Aina" })).toContainText("Lo compra: Papá");
+  await shot(juan, "regalargrupo");
+  await tab(aina, "Regalar");
+  await expect(aina.getByRole("region", { name: "Mamá" })).toContainText("Abrigo");
+  await expect(aina.getByText(/Pendientes/)).toHaveCount(0);
+
+  // Mamá entra después: no ve su abrigo, y Juan confirma quién es
+  const mama = await join("Mamá");
+  await tab(mama, "Regalar");
+  await expect(mama.getByRole("region", { name: "Juan" })).toBeVisible();
+  await expect(mama.getByText(/Abrigo|Pendientes/)).toHaveCount(0);
+  await expect(juan.getByText(/Mamá ha entrado después/)).toHaveCount(2);
+  await juan.getByRole("button", { name: "Sí, que no la vea" }).click();
+  await expect(juan.getByRole("region", { name: "Mamá" })).toHaveCount(1);
+  await juan.getByRole("region", { name: "Aina" }).getByRole("button", { name: "Enseñársela" }).click();
+  await expect(mama.getByRole("region", { name: "Aina" })).toContainText("Pendientes");
+  await expect(mama.getByText("Abrigo")).toHaveCount(0);
+  await expect(aina.getByRole("region", { name: "Mamá" })).toContainText("Abrigo");
+
+  // Al salir, Juan se lleva sus ideas
+  await tab(juan, "Personas");
+  const g = sheet(juan);
+  await juan.getByRole("button", { name: /Familia/ }).click();
+  await g.getByRole("button", { name: "Borrar grupo" }).click();
+  await g.getByRole("button", { name: "Sí, borrar el grupo" }).click();
+  await expect(aina.getByText("Abrigo")).toHaveCount(0);
+  await tab(juan, "Regalar");
+  await expect(juan.getByRole("region", { name: "Mamá" })).toContainText("Abrigo");
+  expect(errors).toEqual([]);
+});
+
+test("introducción, ayuda y sesión que se queda en el dispositivo sin mezclar cuentas", async ({ browser }) => {
+  const ctx = await browser.newContext({ reducedMotion: "reduce" });
+  let p = await ctx.newPage();
+  const enter = async (name) => {
+    await p.getByRole("button", { name: "Es mi primera vez" }).click();
+    await p.getByLabel("Usuario").fill(`${name} ${run}`);
+    await p.getByLabel(/PIN/).fill("482913");
+    await p.getByRole("button", { name: "Crear usuario", exact: true }).click();
+  };
+  await p.goto("/");
+  await enter("Marta");
+  await expect(sheet(p)).toContainText("1 de 4");
+  await sheet(p).getByRole("button", { name: "Siguiente" }).click();
+  await expect(sheet(p).getByRole("link", { name: "Mandar por WhatsApp" })).toBeVisible();
+  await shot(p, "intro");
+  await sheet(p).getByRole("button", { name: "Siguiente" }).click();
+  await sheet(p).getByRole("button", { name: "Siguiente" }).click();
+  await sheet(p).getByRole("button", { name: "Empezar" }).click();
+  await addWish(p, "Bici");
+  await expect(p.getByText("Todavía no ve tu lista nadie.")).toBeVisible();
+  await p.getByRole("button", { name: "Ayuda" }).click();
+  await sheet(p).getByText("Que alguien deje de ver mi lista").click();
+  await expect(sheet(p).getByText(/tres puntos junto a su nombre/)).toBeVisible();
+  await shot(p, "ayuda");
+  await sheet(p).getByRole("button", { name: "Ir a Personas" }).click();
+  await expect(p.getByTestId("code")).toBeVisible();
+
+  // Se cierra la pestaña y se vuelve a abrir: sigue dentro y no repite la introducción
+  await p.close();
+  p = await ctx.newPage();
+  await p.goto("/");
+  await expect(p.getByText("Bici", { exact: true })).toBeVisible();
+  await expect(sheet(p)).toHaveCount(0);
+
+  // Otra persona en el mismo móvil: nada de la anterior, ni recargando
+  await p.getByRole("button", { name: `Marta ${run}` }).click();
+  await p.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(p.getByText("Entra en Wishy")).toBeVisible();
+  await p.reload();
+  await expect(p.getByText("Entra en Wishy")).toBeVisible();
+  await enter("Pablo");
+  await sheet(p).getByRole("button", { name: "Saltar" }).click();
+  await expect(p.getByText("Tu lista está vacía")).toBeVisible();
+  await expect(p.getByText(/Bici|Marta/)).toHaveCount(0);
 });

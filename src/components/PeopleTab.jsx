@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createGroup, deleteGroup, follow, joinGroup, lookupCode, parseCode, removeMember, removeViewer,
   rotateCode, run, shareBack, unfollow
 } from "../data";
 import { toast } from "../ui";
 import Avatar from "./Avatar";
-import MyId from "./MyId";
+import MyId, { listMessage } from "./MyId";
 import PersonList from "./PersonList";
 import Sheet, { INPUT, LABEL, PRIMARY, SOFT } from "./Sheet";
 
@@ -17,8 +17,12 @@ export function CodeModal({ uid, profile, contacts, groups, initialCode = "", on
   const [back, setBack] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  // Con un enlace no hay que buscar nada: se abre ya con el nombre
+  useEffect(() => {
+    if (initialCode) search();
+  }, []);
   async function search(e) {
-    e.preventDefault();
+    e?.preventDefault();
     const code = parseCode(raw);
     if (!code) return toast("Un ID son 8 letras y números, como K7P4-X2QM");
     setBusy(true);
@@ -121,12 +125,16 @@ export function Confirm({ children, sure, onConfirm, className = SOFT }) {
   );
 }
 
-function GroupSheet({ uid, group, onOpen, onClose }) {
+function GroupSheet({ uid, group, sharedIdeas, onOpen, onClose }) {
   const isOwner = group.owner === uid;
   return (
     <Sheet title={`${group.emoji} ${group.name}`} onClose={onClose}>
       <MyId code={group.code} label="ID del grupo" message={`Únete a «${group.name}» en Wishy:`}
-        help="Quien tenga este ID puede entrar. Pásalo solo a quien deba estar." />
+        help="Quien tenga este enlace puede entrar. Pásalo solo a quien deba estar." />
+      <p className="text-sm font-semibold text-ink/65 mt-4">
+        Cada uno ve las listas de los demás, pero nadie sabe qué le van a regalar. Para apuntar una idea para alguien
+        del grupo, pulsa + y elige a esa persona: no la verá.
+      </p>
       <div className="flex flex-col gap-2 my-5">
         {group.members.map((m) => (
           <div key={m.uid} className="flex flex-wrap items-center gap-3 bg-appbg/70 rounded-bubble px-4 py-2.5">
@@ -149,7 +157,7 @@ function GroupSheet({ uid, group, onOpen, onClose }) {
           Borrar grupo
         </Confirm>
       ) : (
-        <Confirm sure="Sí, salir" onConfirm={async () => (await run(() => removeMember(group, uid, true), "Has salido del grupo")) && onClose()}>
+        <Confirm sure="Sí, salir" onConfirm={async () => (await run(() => removeMember(group, uid, true, sharedIdeas), "Has salido del grupo")) && onClose()}>
           Salir del grupo
         </Confirm>
       )}
@@ -186,7 +194,7 @@ function PersonSheet({ uid, profile, contact, wishes, onClose }) {
   );
 }
 
-export default function PeopleTab({ uid, profile, contacts, groups, friendWishes, news, onSeen, myWishes, open, setOpen }) {
+export default function PeopleTab({ uid, profile, contacts, groups, friendWishes, news, onSeen, myWishes, sharedIdeas, open, setOpen }) {
   const [sheet, setSheet] = useState(null); // code | newGroup | {group} | {person}
   const people = Object.values(contacts).sort((a, b) => a.name.localeCompare(b.name, "es"));
   const contact = open && contacts[open];
@@ -200,8 +208,8 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
       <section className="bg-white/80 backdrop-blur rounded-blob shadow-card p-5">
-        <MyId code={profile.code} label="Tu ID" message={`Esta es mi lista de deseos en Wishy (ID ${profile.code.slice(0, 4)}-${profile.code.slice(4)}):`}
-          help="Con él pueden ver tu lista general." />
+        <MyId code={profile.code} label="Tu ID" message={listMessage}
+          help="Quien abra tu enlace o ponga tu ID verá tu lista." />
         <div className="flex gap-2 mt-3">
           <button className={`${SOFT} flex-1`} onClick={() => setSheet({ code: true })}>Tengo un ID</button>
           <Confirm sure="Sí, cambiarlo" onConfirm={() => run(() => rotateCode(uid, profile), "ID nuevo. El anterior ya no sirve.")}>
@@ -216,7 +224,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
         </div>
         {people.length === 0 && (
           <p className="bg-white/70 rounded-bubble p-5 text-sm font-semibold text-ink/60">
-            Pasa tu ID a quien quieras que vea tu lista, o añade a alguien con el suyo.
+            Aquí verás a quien abra tu enlace y las listas que te pasen. Con los tres puntos quitas a quien quieras.
           </p>
         )}
         <div className="flex flex-col gap-2">
@@ -229,7 +237,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
                   <span className="min-w-0">
                     <span className="block font-extrabold truncate">{c.name}</span>
                     <span className="block text-xs font-semibold text-ink/55">
-                      {!c.iSee ? "Ve tu lista; tú la suya no" : `${count ?? "…"} ${count === 1 ? "deseo" : "deseos"}${c.seesMe ? "" : " · no ve la tuya"}`}
+                      {!c.iSee ? "Ve tu lista; tú la suya no" : `${count ?? "…"} ${count === 1 ? "deseo" : "deseos"} · ${c.seesMe ? "ve la tuya" : "no ve la tuya"}`}
                     </span>
                   </span>
                   {news[c.uid] > 0 && (
@@ -251,7 +259,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
         </div>
         {groups.length === 0 && (
           <p className="bg-white/70 rounded-bubble p-5 text-sm font-semibold text-ink/60">
-            Para la familia o los amigos: un solo ID y todos veis las listas de todos.
+            Para la familia o los amigos: un solo enlace y cada uno ve las listas de los demás.
           </p>
         )}
         <div className="flex flex-col gap-2">
@@ -270,7 +278,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
 
       {sheet?.code && <CodeModal uid={uid} profile={profile} contacts={contacts} groups={groups} onDone={() => setSheet(null)} />}
       {sheet?.newGroup && <NewGroup uid={uid} profile={profile} onDone={(id) => setSheet(id ? { group: id } : null)} />}
-      {group && <GroupSheet uid={uid} group={group} onOpen={goTo} onClose={() => setSheet(null)} />}
+      {group && <GroupSheet uid={uid} group={group} sharedIdeas={sharedIdeas} onOpen={goTo} onClose={() => setSheet(null)} />}
       {person && <PersonSheet uid={uid} profile={profile} contact={person} wishes={myWishes} onClose={() => setSheet(null)} />}
     </div>
   );

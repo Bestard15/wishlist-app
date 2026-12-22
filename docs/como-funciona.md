@@ -9,7 +9,9 @@
 - Quién ha pillado un regalo lo saben los demás, nunca el dueño: lo impide `firestore.rules`, no la pantalla.
 - La lista antigua guardaba cada deseo junto a quién lo tenía pillado: tras importarla, nadie puede volver a leer la suya.
 - Un deseo eliminado se guarda oculto 30 días para avisar a quien ya lo hubiera pillado.
-- Las ideas para otros (con cuenta o sin ella) solo las ve quien las apunta.
+- Las ideas para otros (con cuenta o sin ella) son de quien las apunta. Puede compartirlas con un grupo: las ven todos menos quien recibe el regalo.
+- Si la ficha no está vinculada a un usuario, la app pregunta quién es antes de compartir. Quien entra después en el grupo no ve las ideas anteriores hasta que el autor se las enseña: podría ser justo quien las recibe.
+- La sesión se queda en el dispositivo hasta que se cierra. Cambiar el PIN es la forma de echar a quien lo sepa.
 
 ## Probar en local (datos ficticios)
 1. `npm run emulators`
