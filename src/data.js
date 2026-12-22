@@ -274,13 +274,15 @@ export async function legacyStatus(uid) {
 export async function claimLegacy(uid, name, pin) {
   for (const n of ["p1", "p2"]) {
     try {
-      await setDoc(doc(db, "claims", n), { uid, name: name.trim(), pin: await hashPin(n, pin) });
+      await setDoc(doc(db, "claims", n), { uid, name: name.trim(), pin: pin ? await hashPin(n, pin) : "" });
       return n;
     } catch (e) {
       if (e.code !== "permission-denied") throw e;
     }
   }
-  throw friendly("Ese nombre y ese PIN no coinciden 🔐");
+  throw friendly(
+    pin ? "Ese nombre y ese PIN no coinciden 🔐" : "Tu usuario aún no está autorizado. Pídeselo a quien te pasó la app."
+  );
 }
 export async function importLegacy(uid, n) {
   const other = n === "p1" ? "p2" : "p1";

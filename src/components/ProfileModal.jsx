@@ -161,7 +161,7 @@ export default function ProfileModal({ uid, profile, sizes, groups, onImport, on
       </button>
       <div className="flex flex-col gap-2 mt-4">
         {onImport && (
-          <button type="button" className={SOFT} onClick={onImport}>Traer mi lista de la Wishlist de Pareja</button>
+          <button type="button" className={SOFT} onClick={onImport}>Traer mi lista de la app anterior</button>
         )}
         <button type="button" className={SOFT} onClick={onPin}>Cambiar mi PIN</button>
         <button type="button" className={SOFT} onClick={() => signOut(auth)}>Cerrar sesión</button>

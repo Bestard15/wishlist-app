@@ -81,7 +81,7 @@ export default function MyWishlist({ uid, items, occasions, contacts, groups, on
           </button>
           {onImport && (
             <button onClick={onImport} className="block mx-auto mt-4 min-h-[44px] text-sm font-extrabold text-ink/60 underline underline-offset-4">
-              Traer mi lista de la Wishlist de Pareja
+              Traer mi lista de la app anterior
             </button>
           )}
         </div>

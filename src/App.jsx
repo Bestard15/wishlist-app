@@ -209,7 +209,7 @@ function Home({ uid, profile }) {
           <Avatar name={profile.name} avatar={profile.avatar} size="sm" />
           {profile.name}
         </button>
-        <h1 className="mt-2 text-[26px] sm:text-4xl font-extrabold leading-tight">Wishlist</h1>
+        <h1 className="mt-2 text-[26px] sm:text-4xl font-extrabold leading-tight">Wishy</h1>
         <div className="flex justify-center gap-2 flex-wrap mt-2.5">
           <button onClick={() => setSheet("occasions")} className={pill}>Ocasiones</button>
           <button onClick={() => setSheet("history")} className={pill}>Historial</button>

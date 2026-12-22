@@ -78,6 +78,8 @@ test("importar la lista de pareja, conectarse y conservar lo pillado", async ({ 
   const juan = await person(browser, "Juan");
   await bring(juan, "9999");
   await expect(juan.getByText(/no coinciden/)).toBeVisible();
+  await juan.getByRole("button", { name: "No me acuerdo del PIN" }).click();
+  await expect(juan.getByText(/aún no está autorizado/)).toBeVisible();
   await juan.getByLabel(/Tu PIN/).fill("1234");
   await juan.getByRole("button", { name: "Traer mi lista", exact: true }).click();
   await expect(juan.getByTestId("count")).toContainText("2 deseos");

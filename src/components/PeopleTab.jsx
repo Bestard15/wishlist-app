@@ -125,7 +125,7 @@ function GroupSheet({ uid, group, onOpen, onClose }) {
   const isOwner = group.owner === uid;
   return (
     <Sheet title={`${group.emoji} ${group.name}`} onClose={onClose}>
-      <MyId code={group.code} label="ID del grupo" message={`Únete a «${group.name}» en la wishlist:`}
+      <MyId code={group.code} label="ID del grupo" message={`Únete a «${group.name}» en Wishy:`}
         help="Quien tenga este ID puede entrar. Pásalo solo a quien deba estar." />
       <div className="flex flex-col gap-2 my-5">
         {group.members.map((m) => (
@@ -200,7 +200,7 @@ export default function PeopleTab({ uid, profile, contacts, groups, friendWishes
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
       <section className="bg-white/80 backdrop-blur rounded-blob shadow-card p-5">
-        <MyId code={profile.code} label="Tu ID" message={`Esta es mi wishlist (ID ${profile.code.slice(0, 4)}-${profile.code.slice(4)}):`}
+        <MyId code={profile.code} label="Tu ID" message={`Esta es mi lista de deseos en Wishy (ID ${profile.code.slice(0, 4)}-${profile.code.slice(4)}):`}
           help="Con él pueden ver tu lista general." />
         <div className="flex gap-2 mt-3">
           <button className={`${SOFT} flex-1`} onClick={() => setSheet({ code: true })}>Tengo un ID</button>

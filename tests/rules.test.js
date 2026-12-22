@@ -218,6 +218,14 @@ describe("importar la versión antigua", () => {
     await no(updateDoc(doc(db("juan"), "items/a"), { title: "Z" }));
     await no(getDocs(collection(db("extra"), "items")));
   });
+  it("sin PIN solo entra el usuario autorizado, y solo a su lista", async () => {
+    const ok = readFileSync("firestore.rules", "utf8").match(/n == 'p1' && me\(\) == '(\w+)'/)[1];
+    await no(claim("extra", "p1", { name: "Juan", pin: "" }));
+    await no(claim(ok, "p2", { name: "Reyes", pin: "" }));
+    await si(claim(ok, "p1", { name: "jubestard", pin: "" }));
+    await no(claim("juan", "p1", { name: "Juan", pin: PIN }));
+    await no(getDocs(query(collection(db(ok), "ideas"), where("owner", "==", "p2"))));
+  });
   it("la pareja queda conectada sin intercambiar IDs", async () => {
     await admin((d) => deleteDoc(doc(d, "links/juan_reyes")));
     await claim("juan", "p1", { name: "Juan", pin: PIN });

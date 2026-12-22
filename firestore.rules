@@ -187,14 +187,19 @@ service cloud.firestore {
 
     // ---- Importar la versión antigua ----
     // Demuestras quién eras con tu nombre y tu PIN; lo comprueba el servidor y solo vale una vez.
+    // Quien no recuerde el PIN: se autoriza aquí a su usuario, después de confirmar quién es.
+    function pinWaived(n) {
+      return n == 'p1' && me() == 'CjMhay1ng2hniqnsxyEOb1k8Ll62';
+    }
     match /claims/{n} {
       allow get: if signed() && (resource == null || fromCouple(me()));
       allow create: if signed() && n in ['p1', 'p2']
         && data().keys().hasOnly(['uid', 'name', 'pin']) && data().uid == me()
         && !fromCouple(me())
-        && data().pin is string && data().pin.size() == 64
-        && data().pin == get(/databases/$(database)/documents/meta/couple).data[n + 'Pin']
-        && data().name.lower() == get(/databases/$(database)/documents/meta/couple).data[n].lower();
+        && ((data().pin == '' && pinWaived(n))
+          || (data().pin is string && data().pin.size() == 64
+            && data().pin == get(/databases/$(database)/documents/meta/couple).data[n + 'Pin']
+            && data().name.lower() == get(/databases/$(database)/documents/meta/couple).data[n].lower()));
     }
     match /meta/couple { allow get: if signed() && fromCouple(me()); }
     match /items/{d} { allow read: if signed() && fromCouple(me()); }

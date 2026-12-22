@@ -39,10 +39,10 @@ export default function AuthScreen({ invited }) {
       <Backdrop />
       <form onSubmit={submit} className="w-full max-w-sm bg-white/90 backdrop-blur rounded-blob shadow-float p-8 animate-popIn">
         <div className="text-5xl mb-3" aria-hidden>🎁</div>
-        <h1 className="text-2xl font-extrabold mb-1">{isNew ? "Crea tu usuario" : "Entra en tu wishlist"}</h1>
+        <h1 className="text-2xl font-extrabold mb-1">{isNew ? "Crea tu usuario" : "Entra en Wishy"}</h1>
         <p className="text-sm text-ink/60 mb-6">
           {invited && isNew
-            ? "Te han pasado una wishlist. Crea tu usuario y la verás al entrar."
+            ? "Te han pasado una lista en Wishy. Crea tu usuario y la verás al entrar."
             : "Tu lista, las de tu gente y tus ideas para regalar."}
         </p>
         <label className={LABEL} htmlFor="usuario">Usuario</label>

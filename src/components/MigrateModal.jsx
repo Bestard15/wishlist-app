@@ -7,19 +7,22 @@ export default function MigrateModal({ uid, profile, legacy, onDone, onClose }) 
   const [name, setName] = useState(profile.name);
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
+  async function bring(withPin) {
+    setBusy(true);
+    let count;
+    const ok = await run(async () => {
+      const n = legacy.me || (await claimLegacy(uid, name || profile.name, withPin));
+      count = await importLegacy(uid, n);
+    });
+    setBusy(false);
+    if (!ok) return;
+    toast(`${count} deseos traídos ✨`);
+    onDone();
+  }
   return (
-    <Sheet title="Traer mi lista anterior" onClose={onClose} onSubmit={async (e) => {
+    <Sheet title="Traer mi lista anterior" onClose={onClose} onSubmit={(e) => {
       e.preventDefault();
-      setBusy(true);
-      let count;
-      const ok = await run(async () => {
-        const n = legacy.me || (await claimLegacy(uid, name, pin));
-        count = await importLegacy(uid, n);
-      });
-      setBusy(false);
-      if (!ok) return;
-      toast(`${count} deseos traídos ✨`);
-      onDone();
+      bring(pin);
     }}>
       <p className="text-sm font-semibold text-ink/60 mb-4">
         Vienen tus deseos, el historial, tus ideas secretas, las ocasiones y las tallas. Cuando la otra persona haga lo
@@ -37,6 +40,12 @@ export default function MigrateModal({ uid, profile, legacy, onDone, onClose }) 
       <button className={PRIMARY} disabled={busy || (!legacy.me && (pin.length < 4 || !name.trim()))}>
         {busy ? "Trayendo..." : "Traer mi lista"}
       </button>
+      {!legacy.me && (
+        <button type="button" disabled={busy} onClick={() => bring("")}
+          className="mt-3 w-full min-h-[44px] text-sm font-bold text-ink/60">
+          No me acuerdo del PIN
+        </button>
+      )}
     </Sheet>
   );
 }

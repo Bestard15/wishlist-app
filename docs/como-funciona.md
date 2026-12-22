@@ -1,4 +1,4 @@
-# Cómo funciona la wishlist
+# Cómo funciona Wishy
 
 ## Quién ve qué
 - Cada persona entra con usuario y PIN de 6 cifras, y tiene un ID de 8 caracteres. Con el ID se ve su lista general.
@@ -20,5 +20,5 @@
 2. Activar «Correo y contraseña» (el usuario se guarda como dirección interna, ver `src/account.js`) en Firebase Authentication del proyecto `wishlist-duo`.
 3. Publicar `firestore.rules`. Desde aquí la versión antigua deja de funcionar.
 4. Subir el código a `main`.
-5. Las dos personas de la versión de pareja crean su cuenta y pulsan «Traer mi lista de la Wishlist de Pareja» con su nombre y PIN de antes.
+5. Las dos personas de la versión de pareja crean su cuenta y pulsan «Traer mi lista de la app anterior» con su nombre y PIN de antes.
    Los datos antiguos quedan de solo lectura; se borran cuando ambos confirmen que está todo.

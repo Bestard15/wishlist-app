@@ -1,6 +1,6 @@
 {
-  "name": "Wishlist",
-  "short_name": "Wishlist",
+  "name": "Wishy",
+  "short_name": "Wishy",
   "description": "Tu lista de deseos, las de tu gente y tus ideas para regalar.",
   "start_url": "/",
   "display": "standalone",
