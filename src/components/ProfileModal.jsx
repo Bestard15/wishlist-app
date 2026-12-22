@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { signOut } from "firebase/auth";
+import { myUser } from "../account";
 import { auth } from "../firebase";
 import { run, saveProfile } from "../data";
 import { toast } from "../ui";
@@ -59,11 +60,12 @@ function ProfileEditor({ profile, onChange }) {
       <div className="flex items-center gap-4 mb-3">
         <Avatar name={profile.name} avatar={profile.avatar} size="lg" />
         <div className="flex-1 min-w-0">
-          <label className="block text-xs font-bold uppercase tracking-wide text-ink/55 mb-1.5">
+          <label htmlFor="apodo" className="block text-xs font-bold uppercase tracking-wide text-ink/55 mb-1.5">
             Nombre o apodo
           </label>
           <input
             className="w-full rounded-bubble bg-white border-2 border-transparent px-4 py-2.5 font-semibold focus:outline-none focus:border-secondary transition-colors"
+            id="apodo"
             value={profile.name}
             onChange={(e) => onChange({ ...profile, name: e.target.value })}
             placeholder="Nombre"
@@ -117,9 +119,10 @@ function ProfileEditor({ profile, onChange }) {
         <div className="mt-3 flex flex-col gap-2.5 animate-fadeIn">
           {INFO_FIELDS.map(([key, label, placeholder]) => (
             <div key={key}>
-              <label className="block text-xs font-bold text-ink/55 mb-1">{label}</label>
+              <label htmlFor={`info-${key}`} className="block text-xs font-bold text-ink/55 mb-1">{label}</label>
               <input
                 className="w-full rounded-bubble bg-white border-2 border-transparent px-4 py-2.5 text-base font-semibold focus:outline-none focus:border-secondary transition-colors"
+                id={`info-${key}`}
                 placeholder={placeholder}
                 maxLength={300}
                 value={profile.info[key] || ""}
@@ -135,7 +138,7 @@ function ProfileEditor({ profile, onChange }) {
   );
 }
 
-export default function ProfileModal({ uid, profile, sizes, groups, onImport, onClose }) {
+export default function ProfileModal({ uid, profile, sizes, groups, onImport, onPin, onClose }) {
   const [form, setForm] = useState({ name: profile.name, avatar: profile.avatar || "", info: sizes || {} });
   const [saving, setSaving] = useState(false);
   async function save(e) {
@@ -160,7 +163,9 @@ export default function ProfileModal({ uid, profile, sizes, groups, onImport, on
         {onImport && (
           <button type="button" className={SOFT} onClick={onImport}>Traer mi lista de la Wishlist de Pareja</button>
         )}
+        <button type="button" className={SOFT} onClick={onPin}>Cambiar mi PIN</button>
         <button type="button" className={SOFT} onClick={() => signOut(auth)}>Cerrar sesión</button>
+        <p className="text-center text-xs font-semibold text-ink/50">Entras con el usuario «{myUser()}».</p>
       </div>
     </Sheet>
   );

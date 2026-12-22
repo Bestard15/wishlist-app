@@ -10,10 +10,10 @@ export default function Avatar({ name, avatar, size = "md", className = "" }) {
     return <img src={avatar} alt={name} className={`${base} object-cover`} />;
   }
   if (avatar) {
-    return <span className={`${base} bg-white/80 border-2 border-white shadow-sm`}>{avatar}</span>;
+    return <span aria-hidden="true" className={`${base} bg-white/80 border-2 border-white shadow-sm`}>{avatar}</span>;
   }
   return (
-    <span className={`${base} bg-secondary text-white font-extrabold`}>
+    <span aria-hidden="true" className={`${base} bg-secondary text-white font-extrabold`}>
       {(name || "?").trim().charAt(0).toUpperCase()}
     </span>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { collection, doc, query, where } from "firebase/firestore";
+import { clearNewName, takeNewName } from "./account";
 import { auth, db } from "./firebase";
 import {
   createProfile, finishLegacy, legacyStatus, linkGroupMembers, mine, parseCode, purgeRemoved, run
@@ -16,6 +17,7 @@ import MigrateModal from "./components/MigrateModal";
 import MyWishlist from "./components/MyWishlist";
 import OccasionsModal from "./components/OccasionsModal";
 import PeopleTab, { CodeModal } from "./components/PeopleTab";
+import PinModal from "./components/PinModal";
 import ProfileModal from "./components/ProfileModal";
 import { Backdrop, INPUT, LABEL, PRIMARY } from "./components/Sheet";
 import Toasts from "./components/Toasts";
@@ -50,7 +52,15 @@ function Splash() {
 
 function Session({ uid }) {
   const profile = useDocData(() => doc(db, "profiles", uid), [uid]);
-  if (profile === undefined) return <Splash />;
+  // Recién registrado: el perfil se crea solo con el nombre de usuario que ha escrito
+  const [auto, setAuto] = useState(!!takeNewName());
+  useEffect(() => {
+    if (profile !== null || !takeNewName()) return;
+    const name = takeNewName();
+    clearNewName();
+    run(() => createProfile(uid, name)).then((ok) => ok || setAuto(false));
+  }, [profile]);
+  if (profile === undefined || (profile === null && auto)) return <Splash />;
   if (profile === null) return <NameScreen uid={uid} />;
   return <Home uid={uid} profile={profile} />;
 }
@@ -246,8 +256,9 @@ function Home({ uid, profile }) {
 
       {sheet === "profile" && (
         <ProfileModal uid={uid} profile={profile} sizes={sizes} groups={groups}
-          onImport={canImport ? () => setSheet("migrate") : null} onClose={() => setSheet(null)} />
+          onImport={canImport ? () => setSheet("migrate") : null} onPin={() => setSheet("pin")} onClose={() => setSheet(null)} />
       )}
+      {sheet === "pin" && <PinModal onClose={() => setSheet(null)} />}
       {sheet === "occasions" && <OccasionsModal uid={uid} occasions={occasions} onClose={() => setSheet(null)} />}
       {sheet === "history" && <HistoryModal uid={uid} items={wishes} onClose={() => setSheet(null)} />}
       {sheet === "migrate" && legacy && (

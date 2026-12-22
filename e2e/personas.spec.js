@@ -21,21 +21,24 @@ const run = Math.random().toString(36).slice(2, 8);
 const forget = (path) => fetch(`${FS}/v1/${DOCS}/${path}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
 
 const errors = [];
+async function rename(p, name) {
+  await p.getByRole("button", { name: `${name} ${run}` }).click();
+  await p.getByLabel("Nombre o apodo").fill(name); // sin el sufijo de la prueba
+  await p.getByRole("button", { name: "Guardar perfil" }).click();
+  await expect(sheet(p)).toHaveCount(0);
+}
 async function person(browser, name, path = "/") {
   const ctx = await browser.newContext({ reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
   await p.goto(path);
-  const create = p.getByRole("button", { name: "Crear cuenta", exact: true });
-  if (!(await create.isVisible().catch(() => false))) {
-    await p.getByRole("button", { name: /No tengo cuenta|Crear cuenta/ }).click();
-  }
-  await p.getByLabel("Correo").fill(`${name.toLowerCase().normalize("NFD").replace(/\W/g, "")}-${run}@prueba.test`);
-  await p.getByLabel("Contraseña").fill("prueba-local-1");
+  const create = p.getByRole("button", { name: "Crear usuario", exact: true });
+  if (path === "/") await p.getByRole("button", { name: "Es mi primera vez" }).click();
+  await p.getByLabel("Usuario").fill(`${name} ${run}`);
+  await p.getByLabel(/PIN/).fill("482913");
   await create.click();
-  await p.getByLabel("Nombre").fill(name);
-  await p.getByRole("button", { name: "Empezar" }).click();
-  await expect(p.getByRole("button", { name: "Mi lista" })).toBeVisible();
+  if (path === "/") await rename(p, name);
+  await expect(p.getByRole("button", { name: "Mi lista", exact: true })).toBeVisible();
   return p;
 }
 const tab = (p, name) => p.getByRole("navigation").getByRole("button", { name }).click();
@@ -124,6 +127,7 @@ test("IDs, grupo familiar, público de cada deseo y reservas", async ({ browser 
   await papa.getByRole("button", { name: "Buscar" }).click();
   await papa.getByRole("button", { name: "Entrar en el grupo" }).click();
   await expect(papa.getByRole("button", { name: /Juan.*deseos/ })).toBeVisible();
+  await rename(papa, "Papá");
   await sheet(juan).getByRole("button", { name: "Cerrar" }).click();
   await expect(juan.getByRole("button", { name: /Papá.*deseos/ })).toBeVisible();
   await shot(juan, "personas");
@@ -241,5 +245,44 @@ test("una lista con mucho enlace: la foto no mueve el botón y se renueva; sin c
   await p.waitForTimeout(3000);
   await p.reload();
   await expect(p.getByText("Sin red", { exact: true })).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test("usuario y PIN: entrar, PIN malo o flojo, usuario repetido y cambio de PIN", async ({ browser }) => {
+  const p = await person(browser, "Lucía");
+  const enter = async (user, pin) => {
+    await p.getByLabel("Usuario").fill(user);
+    await p.getByLabel(/PIN/).fill(pin);
+    await p.getByRole("button", { name: "Entrar", exact: true }).click();
+  };
+  const openProfile = () => p.getByRole("button", { name: "Lucía", exact: true }).click();
+  await openProfile();
+  await expect(p.getByText(`«lucia${run}»`)).toBeVisible();
+  await p.getByRole("button", { name: "Cambiar mi PIN" }).click();
+  await p.getByLabel("PIN actual").fill("000001");
+  await p.getByLabel("PIN nuevo").fill("730518");
+  await p.getByRole("button", { name: "Cambiar PIN" }).click();
+  await expect(p.getByRole("alert")).toContainText("no coinciden");
+  await p.getByLabel("PIN actual").fill("482913");
+  await p.getByRole("button", { name: "Cambiar PIN" }).click();
+  await expect(p.getByText("PIN cambiado")).toBeVisible();
+  await openProfile();
+  await p.getByRole("button", { name: "Cerrar sesión" }).click();
+
+  await enter(`Lucía ${run}`, "482913");
+  await expect(p.getByRole("alert")).toContainText("no coinciden");
+  await enter(`LUCIA${run}`, "730518"); // da igual cómo lo escriba
+  await expect(p.getByRole("button", { name: "Mi lista", exact: true })).toBeVisible();
+  await openProfile();
+  await p.getByRole("button", { name: "Cerrar sesión" }).click();
+
+  await p.getByRole("button", { name: "Es mi primera vez" }).click();
+  await p.getByLabel("Usuario").fill(`lucía ${run}`);
+  await p.getByLabel(/PIN/).fill("123456");
+  await p.getByRole("button", { name: "Crear usuario" }).click();
+  await expect(p.getByRole("alert")).toContainText("demasiado fácil");
+  await p.getByLabel(/PIN/).fill("482913");
+  await p.getByRole("button", { name: "Crear usuario" }).click();
+  await expect(p.getByRole("alert")).toContainText("ya existe");
   expect(errors).toEqual([]);
 });
