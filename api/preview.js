@@ -1,3 +1,5 @@
+import { priceOf } from "./_price.js";
+
 const PRIVATE_HOST =
   /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|\[?::1\]?$|.*\.local$)/i;
 const PRIVATE_172 = /^172\.(1[6-9]|2\d|3[01])\./;
@@ -51,7 +53,6 @@ export default async function handler(req, res) {
         Accept: "text/html,application/xhtml+xml"
       }
     });
-    clearTimeout(timer);
 
     const type = resp.headers.get("content-type") || "";
     if (!type.includes("html")) return res.status(200).json({});
@@ -59,11 +60,12 @@ export default async function handler(req, res) {
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
     let html = "";
-    while (html.length < 400000) {
-      const { done, value } = await reader.read();
+    while (html.length < 2000000) {
+      const { done, value } = await reader.read().catch(() => ({ done: true })); // sin tiempo: se usa lo que haya llegado
       if (done) break;
       html += decoder.decode(value, { stream: true });
     }
+    clearTimeout(timer);
     reader.cancel().catch(() => {});
 
     let image = pickMeta(html, ["og:image:secure_url", "og:image", "twitter:image"]);
@@ -81,10 +83,10 @@ export default async function handler(req, res) {
       }
     }
     title = decodeEntities(title).slice(0, 150);
-    if (/access denied|forbidden|robot|captcha|blocked|are you a human|404|not found/i.test(title)) {
+    if (/just a moment|attention required|no encontrad|access denied|forbidden|robot|captcha|blocked|are you a human|404|not found/i.test(title)) {
       title = "";
     }
-    return res.status(200).json({ title, image: image.slice(0, 2000) });
+    return res.status(200).json({ title, image: image.slice(0, 2000), price: priceOf(html) });
   } catch {
     return res.status(200).json({});
   }

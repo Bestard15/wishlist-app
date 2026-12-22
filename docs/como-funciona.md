@@ -27,3 +27,5 @@
 4. Subir el código a `main`.
 5. Las dos personas de la versión de pareja crean su cuenta y pulsan «Traer mi lista de la app anterior» con su nombre y PIN de antes.
    Los datos antiguos quedan de solo lectura; se borran cuando ambos confirmen que está todo.
+- Al pegar un enlace, el precio sale de la ficha que la tienda publica para los buscadores (`api/_price.js`), solo en euros y solo si el campo está vacío. Si la tienda bloquea la consulta, se queda en blanco.
+- El resumen de Regalar (`src/summary.js`) suma lo comprado y lo pendiente. «Comprado» es un apunte privado en `private/bought`. Lo entregado hace más de 45 días deja de contar.

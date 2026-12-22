@@ -1,10 +1,13 @@
 import { Fragment, useEffect, useState } from "react";
-import { updateDoc } from "firebase/firestore";
+import { serverTimestamp, updateDoc } from "firebase/firestore";
 import { samePerson } from "../audience";
-import { deleteIdea, deletePerson, linkPerson, mine, release, run, updateGift } from "../data";
+import { deleteIdea, deletePerson, linkPerson, mine, release, run, takeIdea, updateGift } from "../data";
+import { useDocData } from "../hooks";
+import { giftLine, ideaLine, totals } from "../summary";
 import { fmtPrice, hostnameOf } from "../ui";
 import Avatar from "./Avatar";
-import { GroupIdea, MyShare } from "./GroupIdeas";
+import { Bought, BoughtBox, GroupIdea, MyShare } from "./GroupIdeas";
+import GiftSummary from "./GiftSummary";
 import { AddButton, SkeletonCard } from "./MyWishlist";
 import { Confirm } from "./PeopleTab";
 import Sheet, { INPUT, LABEL, PRIMARY } from "./Sheet";
@@ -73,11 +76,7 @@ function Gift({ uid, gift, state }) {
             {gift.url && <a className="underline" href={gift.url} target="_blank" rel="noreferrer">{hostnameOf(gift.url)}</a>}
           </p>
         </div>
-        <label className="flex items-center gap-2 text-sm font-extrabold min-h-[44px]">
-          <input type="checkbox" checked={!!gift.bought} className="w-5 h-5 accent-[#FF6B6B]"
-            onChange={(e) => run(() => updateGift(uid, gift.id, { bought: e.target.checked }))} />
-          Comprado
-        </label>
+        <BoughtBox checked={!!gift.bought} onChange={(yes) => updateGift(uid, gift.id, { bought: yes })} />
       </div>
       {warning && <p className="text-sm font-bold mt-2">⚠️ {warning}</p>}
       <div className="flex gap-2 mt-3">
@@ -96,6 +95,7 @@ export default function GiftsTab({
 }) {
   const [modal, setModal] = useState(null); // {item?, personId?}
   const [form, setForm] = useState(null); // {person?}
+  const bought = useDocData(() => mine(uid, "private", "bought"), [uid]) || {};
   if (!people || !ideas || !gifts) return <div className="max-w-2xl mx-auto"><SkeletonCard /></div>;
 
   const recipients = [...base];
@@ -109,6 +109,14 @@ export default function GiftsTab({
   const belongs = (s, r) => (s.forUid ? r.linkedUid === s.forUid : !r.linkedUid && samePerson(r.name, s.forName));
   for (const s of theirs)
     if (!recipients.some((r) => belongs(s, r))) recipients.push({ id: "", key: `g-${s.id}`, name: s.forName, linkedUid: s.forUid, ideas: [], gifts: [] });
+  const giftsOf = (r) => r.gifts || gifts.filter((g) => g.owner === r.linkedUid);
+  const ideasOf = (r) => r.ideas || ideas.filter((i) => i.personId === r.id);
+  const now = Date.now();
+  const linesOf = (r) => [
+    ...giftsOf(r).map((g) => giftLine(g, friendWishes[g.owner]?.find((w) => w.id === g.id), now)),
+    ...ideasOf(r).map((i) => ideaLine(i, shared[i.id]?.taken, uid, bought, now)),
+    ...theirs.filter((s) => belongs(s, r)).map((s) => ideaLine(s, s.taken, uid, bought, now))
+  ].filter(Boolean);
   const twin = (r) => r.card && !r.linkedUid && base.find((x) => !x.card && samePerson(x.name, r.name));
   const linkCard = (r, other) =>
     run(() => linkPerson(uid, r.id, { linkedUid: other }, ideas, shared), "Hecho: no verá sus regalos 🤫");
@@ -140,12 +148,14 @@ export default function GiftsTab({
           <p className="text-ink/60 max-w-xs mx-auto">Añade a tu padre, a tu madre o a quien quieras y apunta lo que se te vaya ocurriendo.</p>
         </div>
       )}
+      {recipients.length > 0 && <GiftSummary rows={recipients.map((r) => ({ name: r.name, lines: linesOf(r), loose: !r.id && !r.key }))} />}
       <div className="flex flex-col gap-6">
         {recipients.map((r) => {
-          const myGifts = r.gifts || gifts.filter((g) => g.owner === r.linkedUid);
-          const myIdeas = (r.ideas || ideas.filter((i) => i.personId === r.id))
+          const myGifts = giftsOf(r);
+          const myIdeas = [...ideasOf(r)]
             .sort((a, b) => !!a.done - !!b.done || (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity));
-          const spend = [...myGifts, ...myIdeas.filter((i) => i.done)].reduce((s, x) => s + (x.price || 0), 0);
+          const { spent, toBuy } = totals(linesOf(r));
+          const spend = spent + toBuy;
           return (
             <section key={r.id || r.key || "sin"} aria-label={r.name}>
               <div className="flex items-center gap-3 mb-2">
@@ -172,16 +182,18 @@ export default function GiftsTab({
                   const group = mirror && groups.find((g) => g.id === mirror.groupId);
                   return (<Fragment key={idea.id}>
                   <WishCard item={{ ...idea, category: null }} mode="idea"
+                    extra={!idea.done && <Bought uid={uid} id={idea.id} bought={bought}
+                      onBuy={() => mirror && !(uid in (mirror.taken || {})) && takeIdea(uid, myName, mirror, true)} />}
                     onEdit={() => setModal({ item: idea })}
                     onDelete={() => run(() => deleteIdea(uid, idea, shared), "Idea eliminada 🗑️")}
-                    onToggleDone={() => run(() => updateDoc(mine(uid, "ideas", idea.id), { done: !idea.done }), idea.done ? "Recuperada 💡" : "¡Regalada! 🥳")} />
+                    onToggleDone={() => run(() => updateDoc(mine(uid, "ideas", idea.id), { done: !idea.done, doneAt: idea.done ? null : serverTimestamp() }), idea.done ? "Recuperada 💡" : "¡Regalada! 🥳")} />
                   {group && !idea.done && (
                     <MyShare uid={uid} myName={myName} shared={mirror} group={group} onIsRecipient={(other) => linkCard(r, other)} />
                   )}
                   </Fragment>);
                 })}
                 {theirs.filter((s) => belongs(s, r)).map((s) => (
-                  <GroupIdea key={s.id} uid={uid} myName={myName} idea={s} group={groups.find((g) => g.id === s.groupId)} />
+                  <GroupIdea key={s.id} uid={uid} myName={myName} idea={s} group={groups.find((g) => g.id === s.groupId)} bought={bought} />
                 ))}
                 {!myGifts.length && !myIdeas.length && !theirs.some((s) => belongs(s, r)) && <p className="text-sm font-semibold text-ink/50 px-1">Nada apuntado todavía.</p>}
               </div>

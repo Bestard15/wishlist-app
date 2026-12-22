@@ -104,8 +104,14 @@ test.describe.serial("lista antigua", () => {
 
     await juan.reload();
     await tab(juan, "Regalar");
-    await expect(juan.getByRole("region")).toHaveCount(1);
-    await expect(juan.getByRole("region", { name: "Reyes" })).toContainText("Pendientes");
+    // Mientras se une su ficha con su usuario puede verse un instante doble; al final, una sola y estable
+    await expect(async () => {
+      for (const wait of [0, 700]) {
+        await juan.waitForTimeout(wait);
+        expect(await juan.getByRole("region").count()).toBe(1);
+        expect(await juan.getByRole("region", { name: "Reyes" }).innerText()).toContain("Pendientes");
+      }
+    }).toPass({ timeout: 10000 });
     expect(errors).toEqual([]);
   });
 
@@ -115,10 +121,11 @@ test.describe.serial("lista antigua", () => {
       method: "POST", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify(body)
     });
     await api(":delete", { localId: uid });
-    const old = await (await fetch(`${FS}/v1/${DOCS}/users/${uid}/wishes`, { headers: { Authorization: "Bearer owner" } })).json();
+    const listed = (col) => fetch(`${FS}/v1/${DOCS}/users/${uid}/${col}`, { headers: { Authorization: "Bearer owner" } }).then((r) => r.json());
+    const old = (await Promise.all(["wishes", "reservations"].map(listed))).flatMap((r) => r.documents || []);
     await Promise.all([...["claims/p1", "items/manta", "items/gafas"].map(forget), forget(`profiles/${uid}`), forget(`sizes/${uid}`),
       ...["legacy", "ui"].map((d) => forget(`users/${uid}/private/${d}`)),
-      ...(old.documents || []).map((d) => forget(d.name.split("/documents/")[1]))]);
+      ...old.map((d) => forget(d.name.split("/documents/")[1]))]);
     expect((await api("", { localId: uid, email: `reyes${run}@wishlist-duo.firebaseapp.com`, password: "482913" })).ok).toBeTruthy();
     await put("claims/p2", { uid: "nadie", name: "", pin: "" }); // aún sin autorizar
     await put("meta/couple", { p1: "Juan", p2: "Reyes", p1Pin: pinHash("p1", "1234"), p2Pin: pinHash("p2", "1234") });
@@ -659,4 +666,77 @@ test("pedir la lista dentro de la app y aceptar", async ({ browser }) => {
   await aina.getByRole("region", { name: "Petición de Juan" }).getByRole("button", { name: "Sí, que la vea" }).click();
   await expect(juan.getByRole("button", { name: /Aina.*0 deseos/ })).toBeVisible();
   await expect(aina.getByRole("region", { name: "Petición de Juan" })).toHaveCount(0);
+});
+
+test("precio desde el enlace y resumen de regalos", async ({ browser }) => {
+  const juan = await person(browser, "Juan");
+  let price = 54;
+  await juan.route("**/api/preview**", (r) => r.fulfill({ json: { title: "Almohada", image: "", price } }));
+  await juan.getByRole("button", { name: /Añadir (un )?deseo/ }).click();
+  const field = juan.getByLabel("Precio €");
+  const link = async (url) => { await juan.getByLabel("Enlace").fill(url); await juan.getByLabel("Enlace").blur(); };
+  await link("tienda.es/a");
+  await expect(field).toHaveValue("54");
+  await expect(sheet(juan).getByText(/Precio de la tienda/)).toBeVisible();
+  await shot(juan, "precio");
+  price = 60; // otro enlace: cambia el de la tienda
+  await link("tienda.es/b");
+  await expect(field).toHaveValue("60");
+  await field.fill("20"); // el que escribo yo no se toca
+  await link("tienda.es/c");
+  await expect(sheet(juan).getByText(/Buscando/)).toHaveCount(0);
+  await expect(field).toHaveValue("20");
+  price = null; // si la tienda no lo da, se queda vacío
+  await field.fill("");
+  await link("tienda.es/d");
+  await expect(sheet(juan).getByText(/Buscando/)).toHaveCount(0);
+  await expect(field).toHaveValue("");
+  await sheet(juan).getByRole("button", { name: "Cerrar" }).click();
+
+  await tab(juan, "Regalar");
+  for (const name of ["Mamá", "Papá"]) {
+    await juan.getByRole("button", { name: "Añadir persona" }).click();
+    await juan.getByLabel("Nombre").fill(name);
+    await sheet(juan).getByRole("button", { name: "Guardar" }).click();
+    await expect(sheet(juan)).toHaveCount(0);
+  }
+  const sum = juan.getByTestId("summary");
+  await expect(sum).toContainText("Sin nada todavíaMamá y Papá");
+  const dad = juan.getByRole("region", { name: "Papá" });
+  await dad.getByRole("button", { name: "＋ Idea" }).click();
+  await juan.getByLabel("¿Qué es?").fill("Whisky");
+  await field.fill("43");
+  await juan.getByRole("button", { name: "Guardar idea" }).click();
+  await expect(sum).toContainText("Solo hay ideasPapá");
+  await expect(sum).toContainText("Comprado0 €");
+  await dad.getByLabel("Comprado").check();
+  await expect(sum).toContainText("Comprado43 €");
+  await expect(sum).toContainText("Ya compradoPapá");
+  expect(await flaws(juan)).toEqual([]);
+  await shot(juan, "resumen");
+  await juan.reload();
+  await tab(juan, "Regalar");
+  await expect(sum).toContainText("Comprado43 €");
+  await dad.getByRole("button", { name: "Marcar regalada" }).click(); // entregada: sigue contando estas fiestas
+  await expect(dad.getByText(/Regalada/)).toBeVisible();
+  await expect(sum).toContainText("Comprado43 €");
+
+  // Lo pillado de la lista de otra persona
+  await tab(juan, "Personas");
+  const id = (await juan.getByTestId("code").innerText()).replace("-", "");
+  const aina = await person(browser, "Aina", `/?id=${id}`);
+  await sheet(aina).getByRole("button", { name: "Sí, que la vea" }).click();
+  await sheet(aina).getByRole("button", { name: "Saltar" }).click();
+  await tab(aina, "Mi lista");
+  await addWish(aina, "Libro", { price: 20 });
+  await juan.getByRole("button", { name: /Aina.*1 deseo/ }).click();
+  await juan.getByRole("button", { name: "¡Lo pillo!" }).click();
+  await tab(juan, "Regalar");
+  await expect(sum).toContainText("Por comprar20 €");
+  await juan.getByTestId("gift").getByLabel("Comprado").check();
+  await expect(sum).toContainText("Comprado63 €");
+  await expect(sum).toContainText("Por comprar0 €");
+  await tab(aina, "Regalar");
+  await expect(aina.getByTestId("summary")).not.toContainText("Libro");
+  expect(errors).toEqual([]);
 });

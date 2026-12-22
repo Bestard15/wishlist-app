@@ -48,18 +48,20 @@ export default function WishModal({
   latest.current = form;
   const job = useRef(null); // búsqueda de foto en marcha
   const previewed = useRef(normalizeUrl(initial?.url || ""));
+  const [shopPrice, setShopPrice] = useState(null); // el que ha puesto la tienda; si se escribe otro, manda ese
 
   useEffect(() => {
     if (!initial) titleRef.current?.focus();
   }, []);
 
-  // Busca foto y título cada vez que cambia el enlace, no solo la primera vez
+  // Busca foto, título y precio cada vez que cambia el enlace, no solo la primera vez
   async function fetchPreview() {
     const url = normalizeUrl(form.url);
     if (url === previewed.current) return;
     previewed.current = url;
-    set({ image: "" });
-    if (!url) return;
+    set({ image: "", ...(shopPrice !== null && Number(form.price) === shopPrice ? { price: "" } : {}) });
+    setShopPrice(null);
+    if (!url) return setPreviewLoading(false);
     setPreviewLoading(true);
     let data = {};
     try {
@@ -69,9 +71,16 @@ export default function WishModal({
       // En local no existe /api; en producción, si la tienda bloquea, se queda el emoji
     }
     if (previewed.current !== url) return; // ya hay otro enlace
-    setForm((f) => ({ ...f, image: data.image || "", title: f.title.trim() ? f.title : data.title || "" }));
+    const price = data.price > 0 && latest.current.price === "" ? data.price : null;
+    setForm((f) => ({
+      ...f, image: data.image || "", title: f.title.trim() ? f.title : data.title || "",
+      price: price && f.price === "" ? price : f.price
+    }));
+    setShopPrice(price);
     setPreviewLoading(false);
   }
+
+  const fromShop = shopPrice !== null && Number(form.price) === shopPrice;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -149,20 +158,20 @@ export default function WishModal({
         {previewLoading ? (
           <>
             <div className="w-12 h-12 rounded-xl shimmer shrink-0" />
-            <span>Buscando la foto...</span>
+            <span>Buscando la foto y el precio...</span>
           </>
         ) : form.image ? (
           <>
             <img src={form.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0"
               onError={() => set({ image: "" })} />
-            <span className="flex-1">Foto del enlace</span>
+            <span className="flex-1">{fromShop ? "Foto y precio de la tienda. Revísalo por si cambia con la talla." : "Foto del enlace"}</span>
             <button type="button" onClick={() => set({ image: "" })}
               className="text-xs font-extrabold bg-appbg rounded-full px-4 min-h-[40px]">
               Quitar
             </button>
           </>
         ) : (
-          <span className="font-semibold">Con un enlace, la foto se pone sola.</span>
+          <span className="font-semibold">{fromShop ? "Precio de la tienda. Revísalo por si cambia con la talla." : "Con un enlace, la foto y el precio se ponen solos si la tienda deja."}</span>
         )}
       </div>
 

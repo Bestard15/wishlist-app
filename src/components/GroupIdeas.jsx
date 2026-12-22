@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { run, showIdeaTo, takeIdea } from "../data";
+import { useEffect, useState } from "react";
+import { run, setBought, showIdeaTo, takeIdea } from "../data";
 import { fmtPrice, hostnameOf } from "../ui";
 import { list } from "./IdeaShare";
 
@@ -19,8 +19,31 @@ export function Takers({ uid, myName, idea }) {
   );
 }
 
+// Se marca al tocarla, sin esperar al servidor; si falla, vuelve a como estaba
+export function BoughtBox({ checked, onChange }) {
+  const [on, setOn] = useState(checked);
+  useEffect(() => setOn(checked), [checked]);
+  return (
+    <label className="flex items-center gap-2 text-sm font-extrabold min-h-[44px]">
+      <input type="checkbox" checked={on} className="w-5 h-5 accent-[#FF6B6B]"
+        onChange={async (e) => {
+          const yes = e.target.checked;
+          setOn(yes);
+          if (!(await run(() => onChange(yes)))) setOn(!yes);
+        }} />
+      Comprado
+    </label>
+  );
+}
+export const Bought = ({ uid, id, bought, onBuy }) => (
+  <BoughtBox checked={!!bought[id]} onChange={async (yes) => {
+    await setBought(uid, id, yes);
+    if (yes) await onBuy?.();
+  }} />
+);
+
 // Idea que ha apuntado otra persona del grupo
-export function GroupIdea({ uid, myName, idea, group }) {
+export function GroupIdea({ uid, myName, idea, group, bought }) {
   const [broken, setBroken] = useState(false);
   return (
     <article className="bg-white/90 rounded-blob shadow-card p-4 sm:p-5" data-testid="groupidea">
@@ -41,6 +64,7 @@ export function GroupIdea({ uid, myName, idea, group }) {
         </div>
       )}
       <Takers uid={uid} myName={myName} idea={idea} />
+      {uid in (idea.taken || {}) && <Bought uid={uid} id={idea.id} bought={bought} />}
     </article>
   );
 }

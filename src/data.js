@@ -315,6 +315,8 @@ export async function deleteIdea(uid, idea, shared) {
   if (shared[idea.id]) b.delete(sharedRef(idea.groupId, idea.id));
   await b.commit();
 }
+// Comprado: apunte privado mío, también para ideas de otras personas del grupo
+export const setBought = (uid, id, yes) => setDoc(mine(uid, "private", "bought"), { [id]: yes }, { merge: true });
 export const showIdeaTo = (s, other) => updateDoc(sharedRef(s.groupId, s.id), { visibleTo: [...s.visibleTo, other] });
 export const takeIdea = (uid, name, s, yes) =>
   updateDoc(sharedRef(s.groupId, s.id), { [`taken.${uid}`]: yes ? name : deleteField() });

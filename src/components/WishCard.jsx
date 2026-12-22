@@ -15,6 +15,7 @@ export default function WishCard({
   onReserve,
   onJoin,
   onRelease,
+  extra,
   style
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -205,6 +206,7 @@ export default function WishCard({
             >
               ✏️
             </button>
+            {extra}
             <button
               onClick={() => setConfirming(true)}
               className="w-11 h-11 rounded-full bg-appbg hover:bg-peach/60 transition-colors ml-auto"
