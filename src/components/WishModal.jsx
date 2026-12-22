@@ -4,6 +4,7 @@ import { normalizeUrl, WISH_EMOJIS } from "../ui";
 import AudiencePicker from "./AudiencePicker";
 import IdeaShare from "./IdeaShare";
 import Sheet, { Chip, INPUT, LABEL, PRIMARY } from "./Sheet";
+import Select from "./Select";
 
 export default function WishModal({
   initial, onSave, onClose, kind = "wish", occasions = [], contacts = {}, groups = [], recipients = [], personId, uid
@@ -100,11 +101,11 @@ export default function WishModal({
       {(kind === "idea" || (!initial && recipients.length > 0)) && (
         <>
           <label className={LABEL} htmlFor="para">¿Para quién es?</label>
-          <select id="para" className={`${INPUT} mb-4`} value={form.personId}
+          <Select id="para" wrap="mb-4" className={`${INPUT} pr-11`} value={form.personId}
             onChange={(e) => set({ personId: e.target.value, ...shareFor(e.target.value) })}>
             {kind !== "idea" && <option value="">Para mí (mi lista)</option>}
             {recipients.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
+          </Select>
         </>
       )}
 

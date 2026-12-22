@@ -8,6 +8,7 @@ import VisibilityModal from "./VisibilityModal";
 import WishCard from "./WishCard";
 import WishModal from "./WishModal";
 import Icon from "./Icon";
+import Select from "./Select";
 
 export function SkeletonCard() {
   return (
@@ -100,11 +101,11 @@ export default function MyWishlist({ uid, items, occasions, contacts, groups, on
               🔒 Quién ve qué
             </button>
             {people.length > 0 && (
-              <select aria-label="Ver mi lista como otra persona" value={as} onChange={(e) => setAs(e.target.value)}
-                className="bg-white/80 text-ink/70 text-[13px] font-extrabold rounded-full px-3 min-h-[40px] max-w-[12rem]">
+              <Select wrap="max-w-[12rem]" aria-label="Ver mi lista como otra persona" value={as} onChange={(e) => setAs(e.target.value)}
+                className="bg-white/80 text-ink/70 text-[13px] font-extrabold rounded-full pl-4 pr-10 min-h-[40px]">
                 <option value="">👀 Verla como...</option>
                 {people.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}
-              </select>
+              </Select>
             )}
           </div>
           {people.length === 0 && (

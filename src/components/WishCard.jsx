@@ -226,7 +226,7 @@ export default function WishCard({
             <button
               onClick={() => setConfirming(false)}
               aria-label="Cancelar"
-              className="w-11 h-11 shrink-0 rounded-full bg-appbg text-ink/50 font-bold text-xs"
+              className="w-11 h-11 shrink-0 rounded-full bg-appbg text-ink/50 flex items-center justify-center"
             >
               <Icon name="close" />
             </button>

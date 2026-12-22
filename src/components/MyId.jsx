@@ -13,7 +13,7 @@ export async function copy(text, msg) {
 // Mandar mi lista o un grupo: WhatsApp abre su lista de contactos con el mensaje ya escrito
 export function ShareButtons({ code, message }) {
   const url = shareUrl(code);
-  const button = "flex-1 text-sm font-extrabold rounded-bubble min-h-[48px] flex items-center justify-center px-2";
+  const button = "flex-auto whitespace-nowrap text-sm font-extrabold rounded-bubble min-h-[48px] flex items-center justify-center px-3";
   return (
     <>
       <div className="flex gap-2">

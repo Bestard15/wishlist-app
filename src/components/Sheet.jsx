@@ -63,7 +63,7 @@ export default function Sheet({ title, onClose, children, onSubmit }) {
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="w-11 h-11 shrink-0 rounded-full bg-appbg text-ink/50 font-bold hover:bg-ink/10 transition-colors"
+            className="w-11 h-11 shrink-0 rounded-full bg-appbg text-ink/50 flex items-center justify-center hover:bg-ink/10 transition-colors"
           >
             <Icon name="close" />
           </button>

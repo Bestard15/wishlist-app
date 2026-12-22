@@ -458,32 +458,77 @@ test("el enlace de una persona: se crea el usuario y su lista ya está puesta", 
   await expect(sheet(juan)).toHaveCount(0);
 });
 
-test("los botones no salen cortados ni con el símbolo descentrado", async ({ browser }) => {
-  const p = await person(browser, "Juan");
-  await addWish(p, "Manta", { price: 30 });
-  for (const [width, height] of [[390, 844], [820, 1100], [1280, 800]]) {
-    await p.setViewportSize({ width, height });
-    await p.waitForTimeout(300);
-    const bad = await p.evaluate(() => {
-      const out = [];
-      for (const b of document.querySelectorAll("button")) {
-        const r = b.getBoundingClientRect();
-        if (!r.width) continue;
-        const svg = b.children.length === 1 && b.querySelector(":scope > svg");
-        if (svg) {
-          const s = svg.getBoundingClientRect();
-          const off = Math.max(Math.abs(s.x + s.width / 2 - r.x - r.width / 2), Math.abs(s.y + s.height / 2 - r.y - r.height / 2));
-          if (off > 0.6) out.push(`${b.getAttribute("aria-label")}: descentrado ${off}`);
-        }
-        for (let e = b.parentElement; e; e = e.parentElement) {
-          if (getComputedStyle(e).overflowY === "visible" || e === document.body || e === document.documentElement) continue;
-          const c = e.getBoundingClientRect();
-          if (r.top - c.top < 4 || c.bottom - r.bottom < 4) out.push(`${b.innerText}: cortado`);
-        }
-      }
-      return out;
-    });
-    expect(bad, `a ${width} px`).toEqual([]);
-    await shot(p, `botones-${width}`);
+// Botones cortados por su fila, símbolos fuera del centro y selectores con la flecha del sistema
+const flaws = (p) => p.evaluate(() => {
+  const out = [];
+  for (const b of document.querySelectorAll("button")) {
+    const r = b.getBoundingClientRect();
+    if (!r.width) continue;
+    const svg = b.querySelector(":scope > svg");
+    const text = [...b.childNodes].filter((n) => n !== svg && !n.classList?.contains("sr-only")).map((n) => n.textContent).join("").trim();
+    if (svg && !text) {
+      const s = svg.getBoundingClientRect();
+      const off = Math.max(Math.abs(s.x + s.width / 2 - r.x - r.width / 2), Math.abs(s.y + s.height / 2 - r.y - r.height / 2));
+      if (off > 0.6) out.push(`${b.getAttribute("aria-label") || b.textContent}: descentrado ${off}`);
+    }
+    // El desplazamiento de una ventana sí puede tapar botones; el de una fila, no
+    for (let e = b.parentElement; e && e !== document.body && !e.closest('[role="dialog"]'); e = e.parentElement) {
+      if (getComputedStyle(e).overflowY === "visible") continue;
+      const c = e.getBoundingClientRect();
+      if (r.top - c.top < 4 || c.bottom - r.bottom < 4) out.push(`${b.innerText}: cortado`);
+    }
   }
+  for (const s of document.querySelectorAll("select")) if (getComputedStyle(s).appearance !== "none") out.push("selector del sistema");
+  return out;
+});
+
+test("los botones no salen cortados ni con el símbolo descentrado, en ninguna pantalla", async ({ browser }) => {
+  const p = await person(browser, "Juan");
+  await addWish(p, "Set de muestras de perfumes para probar varios antes de decidirme", { price: 30 });
+  await addWish(p, "Manta");
+  const check = async (where) => {
+    for (const [width, height] of [[390, 844], [820, 1100], [1280, 800]]) {
+      await p.setViewportSize({ width, height });
+      await p.waitForTimeout(150);
+      expect(await flaws(p), `${where} a ${width} px`).toEqual([]);
+      if (width === 390) await shot(p, `b-${where}`);
+    }
+  };
+  const inSheet = async (where, open) => {
+    await open();
+    await expect(sheet(p)).toBeVisible();
+    await check(where);
+    await sheet(p).getByRole("button", { name: "Cerrar" }).first().click();
+    await expect(sheet(p)).toHaveCount(0);
+  };
+  const top = (name) => () => p.getByRole("banner").getByRole("button", { name }).click();
+  await check("lista");
+  await inSheet("quienve", () => p.getByRole("button", { name: /Quién ve qué/ }).click());
+  await inSheet("editar", () => p.getByRole("button", { name: "Editar" }).first().click());
+  await inSheet("perfil", top("Juan"));
+  await inSheet("ocasiones", top("Ocasiones"));
+  await inSheet("historial", top("Historial"));
+  await inSheet("ayuda", top("Ayuda"));
+  await p.getByRole("button", { name: "Eliminar" }).first().click();
+  await check("eliminar");
+  await tab(p, "Personas");
+  await p.getByRole("button", { name: "Crear grupo" }).click();
+  await p.getByLabel("Nombre").fill("Familia");
+  await sheet(p).getByRole("button", { name: "Crear grupo" }).click();
+  const gid = (await sheet(p).getByTestId("code").innerText()).replace("-", "");
+  const aina = await person(browser, "Aina", `/?id=${gid}`);
+  await aina.getByRole("button", { name: "Entrar en el grupo" }).click();
+  await expect(p.getByRole("button", { name: /Sacar a Aina/ })).toBeVisible();
+  await inSheet("grupo", async () => {});
+  await check("personas");
+  await tab(p, "Mi lista");
+  await check("lista con selector");
+  await p.getByRole("button", { name: "Añadir deseo" }).click();
+  await inSheet("nuevo", async () => {});
+  await tab(p, "Regalar");
+  await inSheet("persona", () => p.getByRole("button", { name: "Añadir persona" }).click());
+  await check("regalar");
+  await tab(p, "Personas");
+  await p.getByRole("button", { name: /Aina.*deseos/ }).click();
+  await check("su lista");
 });

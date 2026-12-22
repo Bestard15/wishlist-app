@@ -165,7 +165,7 @@ export default function ProfileModal({ uid, profile, sizes, groups, onImport, on
           <button type="button" className={SOFT} onClick={onImport}>Traer mi lista de la app anterior</button>
         )}
         <button type="button" className={SOFT} onClick={onPin}>Cambiar mi PIN</button>
-        <button type="button" className={SOFT} onClick={() => signOut(auth)}>Cerrar sesión</button>
+        <button type="button" className={SOFT} onClick={() => signOut(auth)}>Cambiar de usuario o cerrar sesión</button>
         <p className="text-center text-xs font-semibold text-ink/50">Entras con el usuario «{myUser()}».</p>
       </div>
     </Sheet>

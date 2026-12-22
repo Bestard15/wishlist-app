@@ -10,6 +10,7 @@ import { Confirm } from "./PeopleTab";
 import Sheet, { INPUT, LABEL, PRIMARY } from "./Sheet";
 import WishCard from "./WishCard";
 import WishModal from "./WishModal";
+import Select from "./Select";
 
 function PersonForm({ uid, person, allIdeas, shared, contacts, onClose }) {
   const [f, setF] = useState({ name: person?.name || "", notes: person?.notes || "", linkedUid: person?.linkedUid || "" });
@@ -34,10 +35,10 @@ function PersonForm({ uid, person, allIdeas, shared, contacts, onClose }) {
       {linkable.length > 0 && (
         <>
           <label className={LABEL} htmlFor="pcuenta">Su usuario en Wishy</label>
-          <select id="pcuenta" className={`${INPUT} mb-5`} value={f.linkedUid} onChange={(e) => setF({ ...f, linkedUid: e.target.value })}>
+          <Select id="pcuenta" wrap="mb-5" className={`${INPUT} pr-11`} value={f.linkedUid} onChange={(e) => setF({ ...f, linkedUid: e.target.value })}>
             <option value="">Sin vincular</option>
             {linkable.map((c) => <option key={c.uid} value={c.uid}>{c.name}</option>)}
-          </select>
+          </Select>
         </>
       )}
       <button className={PRIMARY} disabled={busy || !f.name.trim()}>Guardar</button>

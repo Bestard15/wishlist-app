@@ -113,7 +113,7 @@ export default function Help({ code, go, onIntro, onClose }) {
     )],
     ["Mi sesión y mi PIN", (
       <>
-        <P>Este dispositivo te recuerda hasta que cierres sesión. Si no es tuyo, ciérrala al terminar: toca tu nombre, arriba, y «Cerrar sesión».</P>
+        <P>Este dispositivo te recuerda hasta que cierres sesión. Para entrar con otro usuario, o si el dispositivo no es tuyo, toca tu nombre, arriba, y «Cambiar de usuario o cerrar sesión».</P>
         <P>No compartas tu PIN. Si crees que alguien lo sabe, cámbialo desde tu nombre.</P>
       </>
     )]
