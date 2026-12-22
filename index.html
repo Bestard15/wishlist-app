@@ -9,6 +9,16 @@
     />
     <meta name="theme-color" content="#F7F9FC" />
     <script>
+      // Si el código no llega (pasa unos segundos al publicar), se reintenta en vez de dejar la pantalla en blanco
+      addEventListener("error", function (e) {
+        if (!e.target || e.target.tagName !== "SCRIPT") return;
+        var n = Number(sessionStorage.getItem("retry") || 0);
+        if (n >= 5) return;
+        sessionStorage.setItem("retry", n + 1);
+        setTimeout(function () { location.reload(); }, 2000);
+      }, true);
+    </script>
+    <script>
       // Aplica el tema antes de pintar para evitar el destello claro
       try {
         var t = localStorage.getItem("theme");

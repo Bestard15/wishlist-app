@@ -11,11 +11,15 @@ async function check() {
   // Con una ventana abierta o algo a medio escribir no se recarga: se volverá a mirar después
   const busy = document.querySelector('[role="dialog"]') || [...document.querySelectorAll("input, textarea")].some((i) => i.value);
   if (busy) return;
+  // Mientras se publica, la página nueva puede llegar antes que su código: sin él saldría en blanco
+  const ready = await fetch(latest, { method: "HEAD", cache: "no-store" }).then((r) => r.ok, () => false);
+  if (!ready) return;
   sessionStorage.setItem("updated", latest);
   location.reload();
 }
 
 export function keepUpdated() {
+  sessionStorage.removeItem("retry"); // ha arrancado bien: ver index.html
   if (!current) return; // en local no hace falta
   addEventListener("focus", check);
   document.addEventListener("visibilitychange", check);
