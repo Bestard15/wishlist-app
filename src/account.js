@@ -17,15 +17,17 @@ export function pinProblem(pin) {
   return "";
 }
 
+const NO_MATCH = "El usuario o el PIN no coinciden. Si aún no tienes usuario, pulsa «Es mi primera vez».";
 const ERRORS = {
   "auth/email-already-in-use": "Ese usuario ya existe. Si es el tuyo, entra con tu PIN; si no, elige otro.",
-  "auth/invalid-credential": "El usuario o el PIN no coinciden.",
-  "auth/user-not-found": "El usuario o el PIN no coinciden.",
-  "auth/wrong-password": "El usuario o el PIN no coinciden.",
+  "auth/invalid-credential": NO_MATCH,
+  "auth/user-not-found": NO_MATCH,
+  "auth/wrong-password": NO_MATCH,
   "auth/too-many-requests": "Demasiados intentos. Espera unos minutos.",
   "auth/network-request-failed": "No hay conexión."
 };
-export const authError = (e) => ERRORS[e.code] || "No ha salido bien. Prueba otra vez.";
+export const authError = (e) =>
+  ERRORS[e.code] || `No ha salido bien. Prueba otra vez y, si sigue igual, pasa este código: ${e.code || e.message}`;
 
 // Nombre recién elegido: Session lo usa para crear el perfil sin volver a preguntarlo
 let newName = null;

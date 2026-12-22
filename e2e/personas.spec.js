@@ -262,7 +262,7 @@ test("usuario y PIN: entrar, PIN malo o flojo, usuario repetido y cambio de PIN"
   await p.getByLabel("PIN actual").fill("000001");
   await p.getByLabel("PIN nuevo").fill("730518");
   await p.getByRole("button", { name: "Cambiar PIN" }).click();
-  await expect(p.getByRole("alert")).toContainText("no coinciden");
+  await expect(p.getByRole("alert")).toContainText("no es ese");
   await p.getByLabel("PIN actual").fill("482913");
   await p.getByRole("button", { name: "Cambiar PIN" }).click();
   await expect(p.getByText("PIN cambiado")).toBeVisible();

@@ -21,7 +21,7 @@ export default function PinModal({ onClose }) {
         toast("PIN cambiado 🔐");
         onClose();
       } catch (err) {
-        setError(authError(err));
+        setError(err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" ? "El PIN actual no es ese." : authError(err));
         setBusy(false);
       }
     }}>
